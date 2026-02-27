@@ -1,0 +1,32 @@
+{
+  "name": "chiaki-electron-gui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron + Vue3 GUI for chiaki-ng with native addon bridge.",
+  "license": "AGPL-3.0-or-later",
+  "main": "dist/main/index.js",
+  "scripts": {
+    "submodule:init": "node scripts/submodule-init.cjs",
+    "lib:build": "node scripts/build-chiaki-lib.cjs --target=host",
+    "lib:build:all": "node scripts/build-chiaki-lib.cjs --target=all",
+    "addon:build": "node-gyp rebuild --directory addon",
+    "native:prepare": "npm run submodule:init && npm run lib:build && npm run addon:build",
+    "dev": "npm run native:prepare && node scripts/copy-addon-artifacts.cjs && electron-vite dev",
+    "build": "npm run native:prepare && electron-vite build && node scripts/copy-addon-artifacts.cjs",
+    "preview": "node scripts/copy-addon-artifacts.cjs && electron-vite preview",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@vitejs/plugin-vue": "^6.0.4",
+    "electron": "^40.4.1",
+    "electron-vite": "^5.0.0",
+    "node-gyp": "^12.2.0",
+    "typescript": "^5.7.2",
+    "vite": "^7.1.10",
+    "vue-tsc": "^3.2.5"
+  }
+}
