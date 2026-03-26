@@ -3,6 +3,8 @@ dist/
 dist-*/
 out/
 release/
+src-tauri/target/
+src-tauri/gen/
 .DS_Store
 *.log
 npm-debug.log*
@@ -17,3 +19,18 @@ coverage/
 addon/build/
 build-libchiaki/
 *.node
+
+# ai
+.trae
+.codex-tmp
+
+# Tauri
+/src-tauri/target
+/src-tauri/Cargo.lock
+/dist
+target
+
+rfc
+docs
+archived
+runtime-logs/

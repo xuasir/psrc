@@ -1,32 +1,25 @@
 {
-  "name": "chiaki-electron-gui",
+  "name": "psrc",
+  "type": "module",
   "version": "0.1.0",
   "private": true,
-  "description": "Electron + Vue3 GUI for chiaki-ng with native addon bridge.",
-  "license": "AGPL-3.0-or-later",
-  "main": "dist/main/index.js",
+  "description": "Tauri + Vue3 初始化工程",
   "scripts": {
-    "submodule:init": "node scripts/submodule-init.cjs",
-    "lib:build": "node scripts/build-chiaki-lib.cjs --target=host",
-    "lib:build:all": "node scripts/build-chiaki-lib.cjs --target=all",
-    "addon:build": "node-gyp rebuild --directory addon",
-    "native:prepare": "npm run submodule:init && npm run lib:build && npm run addon:build",
-    "dev": "npm run native:prepare && node scripts/copy-addon-artifacts.cjs && electron-vite dev",
-    "build": "npm run native:prepare && electron-vite build && node scripts/copy-addon-artifacts.cjs",
-    "preview": "node scripts/copy-addon-artifacts.cjs && electron-vite preview",
-    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
   },
   "dependencies": {
-    "vue": "^3.5.0"
+    "@tauri-apps/api": "^2",
+    "vue": "^3.5.13"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0",
-    "@vitejs/plugin-vue": "^6.0.4",
-    "electron": "^40.4.1",
-    "electron-vite": "^5.0.0",
-    "node-gyp": "^12.2.0",
-    "typescript": "^5.7.2",
-    "vite": "^7.1.10",
-    "vue-tsc": "^3.2.5"
+    "@tauri-apps/cli": "^2",
+    "@types/node": "^22.19.1",
+    "@vitejs/plugin-vue": "^6.0.2",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.1",
+    "vue-tsc": "^3.1.6"
   }
 }

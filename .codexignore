@@ -1,0 +1,27 @@
+# 基础噪音
+.DS_Store
+.idea/
+.vscode/
+
+# 版本控制与本地工具状态
+.git/
+.agents/
+.trae/
+.codex-tmp/
+
+# 前端依赖与构建产物
+node_modules/
+dist/
+coverage/
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Rust / Tauri 构建产物
+target/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# 临时与历史材料（非当前主线输入）
+archived/
