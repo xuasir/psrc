@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use tauri::Manager;
 
 pub mod error;
 pub mod mods;
@@ -8,6 +9,11 @@ pub use shell::state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let _ = env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("warn,psrc_lib=info"),
+    )
+    .try_init();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {

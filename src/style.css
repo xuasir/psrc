@@ -32,3 +32,32 @@ p {
   font-size: 18px;
   color: #4b5563;
 }
+
+.panel {
+  min-width: 320px;
+  margin: 8px 0 0;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.row + .row {
+  margin-top: 12px;
+}
+
+dt {
+  color: #6b7280;
+}
+
+dd {
+  margin: 0;
+  font-weight: 600;
+}
