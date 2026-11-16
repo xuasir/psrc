@@ -105,6 +105,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-hosts"
+version = "0.1.0"
+dependencies = [
+ "app-core",
+ "chrono",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "app-session"
+version = "0.1.0"
+dependencies = [
+ "app-core",
+ "app-hosts",
+ "chrono",
+ "psengine-ctrl",
+ "psengine-registry",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "async-broadcast"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2919,14 +2942,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "psengine-ctrl"
+version = "0.1.0"
+dependencies = [
+ "app-core",
+ "chrono",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "psengine-discovery"
+version = "0.1.0"
+dependencies = [
+ "app-core",
+ "chrono",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "psengine-registry"
+version = "0.1.0"
+dependencies = [
+ "app-core",
+ "chrono",
+ "serde",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "psrc"
 version = "0.1.0"
 dependencies = [
  "app-core",
+ "app-hosts",
+ "app-session",
  "async-trait",
  "chrono",
  "env_logger",
  "log",
+ "psengine-ctrl",
+ "psengine-discovery",
+ "psengine-registry",
  "serde",
  "serde_json",
  "tauri",

@@ -1,6 +1,11 @@
 [workspace]
 members = [
   "crates/app-core",
+  "crates/app-hosts",
+  "crates/psengine-discovery",
+  "crates/psengine-ctrl",
+  "crates/psengine-registry",
+  "crates/app-session",
   "src-tauri",
 ]
 default-members = ["src-tauri"]

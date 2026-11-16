@@ -14,6 +14,11 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 app-core = { path = "../crates/app-core" }
+app-hosts = { path = "../crates/app-hosts" }
+app-session = { path = "../crates/app-session" }
+psengine-discovery = { path = "../crates/psengine-discovery" }
+psengine-ctrl = { path = "../crates/psengine-ctrl" }
+psengine-registry = { path = "../crates/psengine-registry" }
 async-trait.workspace = true
 chrono.workspace = true
 env_logger.workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "app-session"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+app-core = { path = "../app-core" }
+psengine-ctrl = { path = "../psengine-ctrl" }
+psengine-registry = { path = "../psengine-registry" }
+chrono.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+app-hosts = { path = "../app-hosts" }

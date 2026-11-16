@@ -40,7 +40,7 @@ impl RpcEnvelope {
             error: Some(RpcError {
                 code: error.code().to_string(),
                 message: error.to_string(),
-                details: error.details().cloned(),
+                details: error.details(),
             }),
         }
     }
@@ -53,12 +53,21 @@ pub async fn rpc_invoke(payload: RpcInvokePayload, app_handle: tauri::AppHandle)
     let method = payload.method.clone();
 
     let result = match payload.namespace.as_str() {
-        "app" => mods::app_state::rpc::handle_rpc(
-            payload.method.as_str(),
-            payload.params,
-            app_handle,
-        )
-        .await,
+        "app" => {
+            mods::app_state::rpc::handle_rpc(payload.method.as_str(), payload.params, app_handle)
+                .await
+        }
+        "hosts" => {
+            mods::hosts::rpc::handle_rpc(payload.method.as_str(), payload.params, app_handle).await
+        }
+        "session" => {
+            mods::session::rpc::handle_rpc(payload.method.as_str(), payload.params, app_handle)
+                .await
+        }
+        "settings" => {
+            mods::settings::rpc::handle_rpc(payload.method.as_str(), payload.params, app_handle)
+                .await
+        }
         _ => Err(crate::error::AppError::Internal(format!(
             "Unknown namespace: {}",
             payload.namespace
