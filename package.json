@@ -3,6 +3,7 @@
   "type": "module",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "description": "Tauri + Vue3 初始化工程",
   "scripts": {
     "dev": "vite",

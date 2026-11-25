@@ -13,7 +13,7 @@ resolver = "2"
 
 [workspace.package]
 edition = "2021"
-license = "MIT"
+license = "LicenseRef-Proprietary"
 authors = ["xuasir"]
 
 [workspace.dependencies]

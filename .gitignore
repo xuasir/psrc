@@ -30,6 +30,9 @@ build-libchiaki/
 /dist
 target
 
+/example/
+/ps5-portal-high-bitrate-openwrt/
+
 rfc
 docs
 archived
