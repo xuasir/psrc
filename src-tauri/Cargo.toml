@@ -9,15 +9,28 @@ edition = "2021"
 name = "psrc_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+default = []
+desktop-smoke = ["dep:psengine-crypto"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 app-core = { path = "../crates/app-core" }
+app-input = { path = "../crates/app-input" }
 app-hosts = { path = "../crates/app-hosts" }
 app-session = { path = "../crates/app-session" }
+app-psn = { path = "../crates/app-psn" }
+base64 = "0.22"
+getrandom = "0.2"
+psrc-media = { path = "../crates/psrc-media" }
+psengine-crypto = { path = "../crates/psengine-crypto", optional = true }
+
 psengine-discovery = { path = "../crates/psengine-discovery" }
 psengine-ctrl = { path = "../crates/psengine-ctrl" }
+psengine-takion = { path = "../crates/psengine-takion" }
+psengine-stream = { path = "../crates/psengine-stream" }
 psengine-registry = { path = "../crates/psengine-registry" }
 async-trait.workspace = true
 chrono.workspace = true
@@ -25,7 +38,30 @@ env_logger.workspace = true
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri.workspace = true
+# 原生视频窗口复用 Tauri 生命周期，WindowBuilder 当前由 unstable 功能导出。
+tauri = { workspace = true, features = ["unstable"] }
 thiserror.workspace = true
 tokio.workspace = true
+psengine-remote = { path = "../crates/psengine-remote" }
 tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+zeroize = "1.8.2"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+psrc-media = { path = "../crates/psrc-media", features = ["apple-runtime"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
+psrc-media = { path = "../crates/psrc-media", features = ["windows-runtime"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
+
+[[test]]
+name = "desktop_streaming_runtime"
+path = "tests/desktop_streaming_runtime.rs"
+harness = false
+required-features = ["desktop-smoke"]

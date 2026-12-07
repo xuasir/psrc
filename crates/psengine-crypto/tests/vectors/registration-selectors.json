@@ -1,0 +1,523 @@
+{
+  "source": {
+    "repository": "example",
+    "commit": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "date": "2026-12-04",
+    "method": "original test functions and assertions executed by temporary native clang/OpenSSL harness; wrappers capture runtime input/output",
+    "derivation": "all 32 valid key/token selectors with zero seed/PIN, native public calls"
+  },
+  "rows": [
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 0,
+      "key": "be218c1dee7f12e8016c4bc56a57f11a",
+      "zero_token": "f1814a44945e4d596c1da2182c1819c0"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 1,
+      "key": "cebcb640080776047b85e85bf3ec9463",
+      "zero_token": "710eb4a1503560fb127b002469d4798a"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 2,
+      "key": "5d38cbba030432f8e18a3893c6d2d78e",
+      "zero_token": "eb83d92a7559de62eb467e3c337a3fac"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 3,
+      "key": "f0d05d3cd2b465d5cb1da444056980f4",
+      "zero_token": "dddd7270e7844ebc495a41f423c76ca5"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 4,
+      "key": "c11eb25684eeb89d39cb34c41a4917b8",
+      "zero_token": "311e822f3573753a0cb175ea3bd0c1f7"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 5,
+      "key": "7d689c0ee5bb410b7e167d2400469e8d",
+      "zero_token": "1473a672bbce81bd923cb81fe59493ea"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 6,
+      "key": "b5cc84e791bf23ff60cef4983375871a",
+      "zero_token": "b193471a84c8f93502f6b3d0495cf3f1"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 7,
+      "key": "d07be0940088d17e6d81288034744636",
+      "zero_token": "206a916a0adf22a5f39beea20b00282f"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 8,
+      "key": "cb451a3a1d231756a47cfefcf5afc1fd",
+      "zero_token": "88152924bede7176d757dbaea0028090"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 9,
+      "key": "30d1fa5b469c090c75490df7ac5104b6",
+      "zero_token": "73412a68fda02fd11fb76cb562103589"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 10,
+      "key": "13bea0a1066e9cec6ec94d729e4078cb",
+      "zero_token": "32f3c0e36d3a6c28399d9bd763839b54"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 11,
+      "key": "5d42c74055a72487292c119c04a4d172",
+      "zero_token": "56c9eab17412210a561efc5a360daf88"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 12,
+      "key": "aa1aeb8009622d0a92635731db11e5c2",
+      "zero_token": "824180c3490bb84a2b658e7ae4ae3a2e"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 13,
+      "key": "56083a749db15c1e45610c0bc27b3d97",
+      "zero_token": "48c1962f889eabd7b765ee32aca08075"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 14,
+      "key": "23aa930a394b9daba6de95ee00b32552",
+      "zero_token": "329b0033ec0b4b50bb89791546ab432a"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 15,
+      "key": "fb16b3ad9f6712df4fe2f189b02f889f",
+      "zero_token": "f6d8be32f5aaa60eacdd8ba421dcbcfc"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 16,
+      "key": "c4fdb328d81e7993743faf671b51ec91",
+      "zero_token": "45f352be33888f622f82b970544f277f"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 17,
+      "key": "bcb0f1cfe7b8de810098d7b3c4da7272",
+      "zero_token": "418a152b6cede689ed45bb7266e31b42"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 18,
+      "key": "f1c01547fd3ba11386b234a2f3e23a1b",
+      "zero_token": "1da9d185c302792e33018a456d02ae59"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 19,
+      "key": "8ff4afdfad1fceee7873806997ef2875",
+      "zero_token": "a3224f43cd16afa0ee19bbae4c985d68"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 20,
+      "key": "38da13429e6469cf73f0f44f9d334157",
+      "zero_token": "51589253093ba5e553a59166d1fd097f"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 21,
+      "key": "5735bda69393ac32be9aebb37f736890",
+      "zero_token": "733264372df876b790aa1d0205ec95b9"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 22,
+      "key": "fbe92169975aa402fdec9b79be12143b",
+      "zero_token": "bfbeca4d12657a235655af7915432c65"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 23,
+      "key": "d412abe9c599bc5a3e7b505ab8186efd",
+      "zero_token": "9612fe23c7136ec261386a36fa4af81c"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 24,
+      "key": "d4fdea5eeaec39bfe07ce6142325105a",
+      "zero_token": "dc6d3731223ce52d827f12b182e772ad"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 25,
+      "key": "3f215bbbe7da2fb0d1f16a028d39e493",
+      "zero_token": "8214d5ab682bc0e48e513066d9f47445"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 26,
+      "key": "260780c0a3fd57170cc95d709903c98c",
+      "zero_token": "9a045195bd405e0f59ed35010b2164c7"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 27,
+      "key": "384850c0100c38b76ce1eaede70957db",
+      "zero_token": "7c956dbcad1ccb24676a6c3ce2010365"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 28,
+      "key": "b5346b0ea76a84ba0b7fce50cbca75fc",
+      "zero_token": "9e0f123a93a7f1d68b43783bee46065a"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 29,
+      "key": "cec131b2f2b761b549a50c13744990a3",
+      "zero_token": "a7439164e8c820135ae3bc3a1b0561e8"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 30,
+      "key": "edfc1dc5a2fe2d7f0919857537dcfe03",
+      "zero_token": "ab8378bd3c8cdcadbfa061d716dfe39b"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000,
+      "selector": 31,
+      "key": "6a9f7c8a93e42af0838b4e004c8e22df",
+      "zero_token": "795d03f2c0d573c8839e25dc1824245f"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 0,
+      "key": "2406fffd78d20ce551d6b851642e1ac5",
+      "zero_token": "4c250190d0af88e54f29cf7a577cf126"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 1,
+      "key": "d860e146bdb0bd94b460070bb14fe723",
+      "zero_token": "20c3d5be86e6446c94d08b7206e7f3ca"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 2,
+      "key": "c22e0598b8c2e04b6d4c7b27a9cdf716",
+      "zero_token": "4bccc7932ab965ce11e5867ccf499a66"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 3,
+      "key": "69df70a7bae0cd1d026827a75db9fac9",
+      "zero_token": "0339c25c9d5219f61bbe43a727399d79"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 4,
+      "key": "4cf480e1db5548d249500ff0a4ce00cc",
+      "zero_token": "d12db107afd977be7a88c3ef9f3a78cd"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 5,
+      "key": "67dbd42a8ff3f3802673f976f99e2205",
+      "zero_token": "e3d7a0ab39e62646e30ff0238433de5a"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 6,
+      "key": "7827b78ee3842ca2a4140b84f58ded30",
+      "zero_token": "250d6846ed9b4653d6acccee8a50290e"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 7,
+      "key": "7110c26fa0ad997f342fb09622122bf3",
+      "zero_token": "1f584355095f0d07244b3a06625cc534"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 8,
+      "key": "ee5596af759d19f28411c2ebebc92396",
+      "zero_token": "7b0b368bfed4e0483d1f1785e0756b67"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 9,
+      "key": "31d97f656d3ad698205964b19afefa0b",
+      "zero_token": "63821b20d2829a9ae02d0a05e477a2c6"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 10,
+      "key": "bdea2f4228f8b81035acb32ef4335890",
+      "zero_token": "2e2dba6645bcfff36de343afaff1f084"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 11,
+      "key": "2b164228c277bb3830c872c2a88bc567",
+      "zero_token": "6db3ab14724308e4731acab1f14d82d8"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 12,
+      "key": "834eebb933f5d60d2332ea857a84eb1a",
+      "zero_token": "51f7d65a1fe794af88b3bfaeb64611d5"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 13,
+      "key": "b2905ac25b9d35b80ad18b2878ce44a7",
+      "zero_token": "328a69b79d33ed2ff871fb62fd6d7ebb"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 14,
+      "key": "1d0c086f329a435647db87bc4b5b9269",
+      "zero_token": "a634c347c1e2d06e7a08c657f1833753"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 15,
+      "key": "61bfde3e83a96fc3144c40487f405d4c",
+      "zero_token": "b4084db6d6c995ee65fa0fa5199d0180"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 16,
+      "key": "c940c1e3dd7d717a328a0934e2e3cc3e",
+      "zero_token": "e6ba5ad846f00fdf51fb27872d9b05d0"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 17,
+      "key": "a76fb5e451f1e34b1a94b4d48b7faa43",
+      "zero_token": "b31fe36f4ff12bed66e81d8e770dfb9a"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 18,
+      "key": "8e54524eb045ef4c9675820104728224",
+      "zero_token": "c4b63dcad962969caf009cd456905ef3"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 19,
+      "key": "eda515e4a51b3e850e33b48d506d9f9d",
+      "zero_token": "e2c93347f9bd5d3cea8f148d8d9f3c29"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 20,
+      "key": "9a31f65b8d9b97ece861ad5b436c234e",
+      "zero_token": "76208abd6f04d7fdfceaa323997b81dd"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 21,
+      "key": "d370b59d0955b82f0fd176257d8afb68",
+      "zero_token": "bae730d8030e238d1b164d6a90f0958b"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 22,
+      "key": "6a2df2606625e92396d4f954266aa6bd",
+      "zero_token": "8e9aa2c3f67373ae51cb061a2dab9ffd"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 23,
+      "key": "6b5dd910e4d8408996fd36e02d9ec98b",
+      "zero_token": "18aea80c9618cd009171b6b294a77ea9"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 24,
+      "key": "5c1e69b85cc1a8afd4aa05c419546575",
+      "zero_token": "52cd38858708639ef1d169bd1aef1922"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 25,
+      "key": "c827a55ab8ff47d5ba6a604f98f12a6e",
+      "zero_token": "afd116b46571b41e6cc77e19383b30a8"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 26,
+      "key": "35dfc7b07003e0ba686189a038e3e09d",
+      "zero_token": "6187d12c80fc0d3020533ed5a95e95c3"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 27,
+      "key": "7937c47d0ba5e09a3a68c8fa6a647907",
+      "zero_token": "a8395698106c62546eb927eb4c4737fb"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 28,
+      "key": "a7407f04e64801ad67d820994f5d126f",
+      "zero_token": "c4581866932083a741fc068084c2894f"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 29,
+      "key": "24ba460c820b16b015aeeb8d2d6e651a",
+      "zero_token": "d7aaf1b6b6afcaf6a7ce1a2df0902e32"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 30,
+      "key": "e29d644c141b9d617431a56d307f2c6a",
+      "zero_token": "2f194484ee1fe6c4ed11a4f15f2bf483"
+    },
+    {
+      "test": "registration/selectors",
+      "kind": "selector",
+      "family": 1000100,
+      "selector": 31,
+      "key": "175da424b619a79ce04ff17a15ac34ba",
+      "zero_token": "4bc05198b58a6daec5743275709a5d0c"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+[package]
+name = "psrc-protocol-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "LicenseRef-Proprietary"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+app-core = { path = "../crates/app-core" }
+libfuzzer-sys = "=0.4.13"
+psengine-discovery = { path = "../crates/psengine-discovery" }
+psengine-registry = { path = "../crates/psengine-registry" }
+psengine-ctrl = { path = "../crates/psengine-ctrl" }
+psengine-crypto = { path = "../crates/psengine-crypto" }
+psengine-takion = { path = "../crates/psengine-takion" }
+psengine-stream = { path = "../crates/psengine-stream" }
+psengine-remote = { path = "../crates/psengine-remote" }
+
+[[bin]]
+name = "wire_parsers"
+path = "fuzz_targets/wire_parsers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "media_units"
+path = "fuzz_targets/media_units.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reliable_state"
+path = "fuzz_targets/reliable_state.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "network_state"
+path = "fuzz_targets/network_state.rs"
+test = false
+doc = false
+bench = false

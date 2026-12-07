@@ -16,6 +16,14 @@ pub enum AppError {
 
     #[error("Resource not found: {0}")]
     NotFound(String),
+    #[error("{message}")]
+    RemotePairingFailure {
+        kind: &'static str,
+        message: String,
+        psn_failure: Option<psengine_remote::signaling::PsnRequestFailure>,
+    },
+    #[error("注册失败（{kind}）：{message}")]
+    RegistrationFailure { kind: String, message: String },
     #[error(
         "Registration rejected by host (status={status_code}, reason={application_reason:?}): {message}"
     )]
@@ -34,12 +42,18 @@ impl AppError {
             AppError::Json(_) => "APP_JSON_ERROR",
             AppError::Tauri(_) => "TAURI_ERROR",
             AppError::NotFound(_) => "APP_NOT_FOUND",
+            AppError::RemotePairingFailure { .. } => "APP_REMOTE_PAIRING_FAILURE",
+            AppError::RegistrationFailure { .. } => "APP_REGISTRATION_FAILURE",
             AppError::RegistrationRejected { .. } => "APP_REGISTRATION_REJECTED",
         }
     }
 
     pub fn details(&self) -> Option<serde_json::Value> {
         match self {
+            AppError::RemotePairingFailure {
+                kind, psn_failure, ..
+            } => Some(serde_json::json!({ "kind": kind, "psnFailure": psn_failure })),
+            AppError::RegistrationFailure { kind, .. } => Some(serde_json::json!({ "kind": kind })),
             AppError::RegistrationRejected {
                 status_code,
                 application_reason,

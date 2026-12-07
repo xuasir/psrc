@@ -1,0 +1,141 @@
+{
+  "reference": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+  "cases": [
+    {
+      "name": "h264-sps",
+      "codec": 0,
+      "mode": "h",
+      "data": "000000016742001e960000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000",
+      "repair": null,
+      "observed": {
+        "ok": 1,
+        "bits": 8,
+        "type": 0,
+        "reference": 0
+      }
+    },
+    {
+      "name": "h264-p-flags-00",
+      "codec": 0,
+      "mode": "s",
+      "data": "0000000141e0e6c900ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "repair": null,
+      "observed": {
+        "ok": 1,
+        "bits": 8,
+        "type": 2,
+        "reference": 0
+      }
+    },
+    {
+      "name": "h264-p-flags-10",
+      "codec": 0,
+      "mode": "s",
+      "data": "0000000141e0f6c900ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "repair": null,
+      "observed": {
+        "ok": 1,
+        "bits": 8,
+        "type": 2,
+        "reference": 2
+      }
+    },
+    {
+      "name": "h264-p-flags-110",
+      "codec": 0,
+      "mode": "s",
+      "data": "0000000141e0fb6480ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "repair": null,
+      "observed": {
+        "ok": 1,
+        "bits": 8,
+        "type": 2,
+        "reference": 0
+      }
+    },
+    {
+      "name": "h264-idr",
+      "codec": 0,
+      "mode": "s",
+      "data": "0000000165b83c0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "repair": null,
+      "observed": {
+        "ok": 1,
+        "bits": 8,
+        "type": 1,
+        "reference": 0
+      }
+    },
+    {
+      "name": "hevc-sps",
+      "codec": 1,
+      "mode": "h",
+      "data": "000000014201010000030000030000030000030000030000a003c08010e5960000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000030000",
+      "repair": null,
+      "observed": {
+        "ok": 1,
+        "bits": 8,
+        "type": 0,
+        "reference": 0
+      }
+    },
+    {
+      "name": "hevc-p-100",
+      "codec": 1,
+      "mode": "s",
+      "data": "000000010201d0389ea0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "repair": 2,
+      "observed": {
+        "ok": 1,
+        "bits": 8,
+        "type": 2,
+        "reference": 0,
+        "repair_ok": 1,
+        "repaired": "000000010201d0389ae0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    },
+    {
+      "name": "hevc-p-010",
+      "codec": 1,
+      "mode": "s",
+      "data": "000000010201d0389ba0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "repair": 2,
+      "observed": {
+        "ok": 1,
+        "bits": 8,
+        "type": 2,
+        "reference": 1,
+        "repair_ok": 1,
+        "repaired": "000000010201d0389ae0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    },
+    {
+      "name": "hevc-p-001",
+      "codec": 1,
+      "mode": "s",
+      "data": "000000010201d0389ae0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "repair": 2,
+      "observed": {
+        "ok": 1,
+        "bits": 8,
+        "type": 2,
+        "reference": 2,
+        "repair_ok": 1,
+        "repaired": "000000010201d0389ae0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    },
+    {
+      "name": "hevc-idr",
+      "codec": 1,
+      "mode": "s",
+      "data": "000000012801ae000003ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "repair": null,
+      "observed": {
+        "ok": 1,
+        "bits": 8,
+        "type": 1,
+        "reference": 0
+      }
+    }
+  ]
+}

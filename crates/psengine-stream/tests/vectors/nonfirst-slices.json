@@ -1,0 +1,129 @@
+{
+  "source": {
+    "repository": "example",
+    "commit": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "date": "2026-12-04",
+    "method": "temporary native clang harness; original bitstream/audio/audiosender public functions executed; log/mutex/network stubbed for deterministic capture",
+    "tests": "nonfirst slice derived from original fixtures; microphone length/format observations"
+  },
+  "cases": [
+    {
+      "name": "h264-nonfirst-1-1",
+      "codec": 0,
+      "header": "00000001674d4032918a01e0089f97016a020202800003e90001d4c044d0f1f1500000000168ee3c80",
+      "input": "00000001414681110fd056fd196d0f86b4e80a07e0d8c3b0bf275eb1f11f7e4600",
+      "address": 1,
+      "reference": {
+        "header_ok": 1,
+        "ok": 1,
+        "type": 2,
+        "reference": 0
+      }
+    },
+    {
+      "name": "h264-nonfirst-1-15",
+      "codec": 0,
+      "header": "00000001674d4032918a01e0089f97016a020202800003e90001d4c044d0f1f1500000000168ee3c80",
+      "input": "0000000141081a04443f415bf465b43e1ad3a0281f83630ec2fc9d7ac7c47df918",
+      "address": 15,
+      "reference": {
+        "header_ok": 1,
+        "ok": 1,
+        "type": 2,
+        "reference": 0
+      }
+    },
+    {
+      "name": "h264-nonfirst-2-1",
+      "codec": 0,
+      "header": "00000001674d4032918a01e0089f97016a020202800003e90001d4c044d0f1f1500000000168ee3c80",
+      "input": "000000014146ff662277c000c91811c6a4042ccb13917f3fd149231e7b04b966c0",
+      "address": 1,
+      "reference": {
+        "header_ok": 1,
+        "ok": 1,
+        "type": 2,
+        "reference": 5
+      }
+    },
+    {
+      "name": "h264-nonfirst-2-15",
+      "codec": 0,
+      "header": "00000001674d4032918a01e0089f97016a020202800003e90001d4c044d0f1f1500000000168ee3c80",
+      "input": "0000000141081bfd9889df00032460471a9010b32c4e45fcff45248c79ec12e59b",
+      "address": 15,
+      "reference": {
+        "header_ok": 1,
+        "ok": 1,
+        "type": 2,
+        "reference": 5
+      }
+    },
+    {
+      "name": "hevc-nonfirst-0-1",
+      "codec": 1,
+      "header": "0000000140010c01ffff016000000300b000000300000300960ac09000000001420101016000000300b00000030000030096a003c0801107cbc2b92429527016a0202020800007d20001d4c020e5a1e3d0000000014401c0f3c04c90",
+      "input": "0000000102015250af5554c10c026aa2ed6e2e5f2dda9e4ccf01825cef3e179920",
+      "address": 1,
+      "reference": {
+        "header_ok": 1,
+        "ok": 1,
+        "type": 2,
+        "reference": 0
+      },
+      "repairs": [
+        {
+          "target": 2,
+          "header_ok": 1,
+          "ok": 1,
+          "type": 2,
+          "reference": 0,
+          "repair_ok": 1,
+          "output": "0000000102015250ad7554c10c026aa2ed6e2e5f2dda9e4ccf01825cef3e179920"
+        },
+        {
+          "target": 8,
+          "header_ok": 1,
+          "ok": 1,
+          "type": 2,
+          "reference": 0,
+          "repair_ok": 1,
+          "output": "0000000102015250ad5556c10c026aa2ed6e2e5f2dda9e4ccf01825cef3e179920"
+        }
+      ]
+    },
+    {
+      "name": "hevc-nonfirst-0-15",
+      "codec": 1,
+      "header": "0000000140010c01ffff016000000300b000000300000300960ac09000000001420101016000000300b00000030000030096a003c0801107cbc2b92429527016a0202020800007d20001d4c020e5a1e3d0000000014401c0f3c04c90",
+      "input": "000000010201420942bd5553043009aa8bb5b8b97cb76a79333c060973bcf85e6480",
+      "address": 15,
+      "reference": {
+        "header_ok": 1,
+        "ok": 1,
+        "type": 2,
+        "reference": 0
+      },
+      "repairs": [
+        {
+          "target": 2,
+          "header_ok": 1,
+          "ok": 1,
+          "type": 2,
+          "reference": 0,
+          "repair_ok": 1,
+          "output": "000000010201420942b5d553043009aa8bb5b8b97cb76a79333c060973bcf85e6480"
+        },
+        {
+          "target": 8,
+          "header_ok": 1,
+          "ok": 1,
+          "type": 2,
+          "reference": 0,
+          "repair_ok": 1,
+          "output": "000000010201420942b5555b043009aa8bb5b8b97cb76a79333c060973bcf85e6480"
+        }
+      ]
+    }
+  ]
+}

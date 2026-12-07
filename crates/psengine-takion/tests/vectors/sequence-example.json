@@ -1,0 +1,314 @@
+{
+  "source": {
+    "repository": "example",
+    "commit": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "method": "native C reference functions, clang / OpenSSL 3, isolated temporary harness",
+    "date": "2026-12-04",
+    "tests": [
+      "test/seqnum.c"
+    ],
+    "sweep_order": [
+      "gt(b,a)",
+      "gt(a,b)",
+      "lt(a,b)",
+      "lt(b,a)"
+    ],
+    "digest": "FNV-1a 32 over boolean results"
+  },
+  "cases": [
+    {
+      "a": 0,
+      "b": 0,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 0,
+      "b": 1,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 0,
+      "b": 2147483647,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 0,
+      "b": 2147483648,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 0,
+      "b": 2147483649,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 0,
+      "b": 4294967285,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 0,
+      "b": 4294967295,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 1,
+      "b": 0,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 1,
+      "b": 1,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 1,
+      "b": 2147483647,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 1,
+      "b": 2147483648,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 1,
+      "b": 2147483649,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 1,
+      "b": 4294967285,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 1,
+      "b": 4294967295,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 2147483647,
+      "b": 0,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 2147483647,
+      "b": 1,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 2147483647,
+      "b": 2147483647,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 2147483647,
+      "b": 2147483648,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 2147483647,
+      "b": 2147483649,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 2147483647,
+      "b": 4294967285,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 2147483647,
+      "b": 4294967295,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 2147483648,
+      "b": 0,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 2147483648,
+      "b": 1,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 2147483648,
+      "b": 2147483647,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 2147483648,
+      "b": 2147483648,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 2147483648,
+      "b": 2147483649,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 2147483648,
+      "b": 4294967285,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 2147483648,
+      "b": 4294967295,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 2147483649,
+      "b": 0,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 2147483649,
+      "b": 1,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 2147483649,
+      "b": 2147483647,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 2147483649,
+      "b": 2147483648,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 2147483649,
+      "b": 2147483649,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 2147483649,
+      "b": 4294967285,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 2147483649,
+      "b": 4294967295,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 4294967285,
+      "b": 0,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 4294967285,
+      "b": 1,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 4294967285,
+      "b": 2147483647,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 4294967285,
+      "b": 2147483648,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 4294967285,
+      "b": 2147483649,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 4294967285,
+      "b": 4294967285,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 4294967285,
+      "b": 4294967295,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 4294967295,
+      "b": 0,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 4294967295,
+      "b": 1,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 4294967295,
+      "b": 2147483647,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 4294967295,
+      "b": 2147483648,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 4294967295,
+      "b": 2147483649,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 4294967295,
+      "b": 4294967285,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 4294967295,
+      "b": 4294967295,
+      "lt": false,
+      "gt": false
+    }
+  ]
+}

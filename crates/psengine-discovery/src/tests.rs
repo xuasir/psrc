@@ -41,7 +41,7 @@ fn parse_ddp_response_payload_should_support_alias_headers_matrix() {
     assert_eq!(host.id, "ps4-office");
     assert_eq!(host.name, "Office PS4");
     assert_eq!(host.platform, app_core::HostPlatform::Ps4);
-    assert_eq!(host.state, app_core::HostConnectionState::Connected);
+    assert_eq!(host.state, app_core::HostConnectionState::Ready);
     assert!(host.labels.iter().any(|label| label == "proto:00030011"));
     assert!(host.note.as_deref().unwrap_or("").contains("11.00"));
 }

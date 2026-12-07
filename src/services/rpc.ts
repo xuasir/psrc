@@ -3,6 +3,7 @@ import type { RpcEnvelope, RpcInvokePayload } from '../shared/rpc/protocol'
 import type { RpcClient } from '../shared/rpc/types'
 import { createRpcClient } from '../shared/rpc/client'
 import { invoke } from '@tauri-apps/api/core'
+import { recordFrontendEvent } from './diagnostics'
 
 let rpcRequestSeq = 0
 
@@ -14,10 +15,7 @@ interface RpcCallError extends Error {
 async function invokeByTauri(payload: RpcInvokePayload): Promise<unknown> {
   const requestId = ++rpcRequestSeq
   const startedAt = performance.now()
-  console.info(
-    `[ui->rust][rpc][in][#${requestId}] ${payload.namespace}.${payload.method}`,
-    payload.params ?? null,
-  )
+  // 参数可能携带账号、PIN 或授权回调；日志只记录方法和耗时。
 
   try {
     const envelope = (await invoke('rpc_invoke', { payload })) as RpcEnvelope
@@ -26,7 +24,6 @@ async function invokeByTauri(payload: RpcInvokePayload): Promise<unknown> {
     if (envelope.ok) {
       console.info(
         `[ui->rust][rpc][out][#${requestId}] ${payload.namespace}.${payload.method} ok ${duration}ms`,
-        envelope.data,
       )
       return envelope.data
     }
@@ -37,10 +34,10 @@ async function invokeByTauri(payload: RpcInvokePayload): Promise<unknown> {
     throw error
   }
   catch (error) {
+    if (!(error instanceof Error && 'code' in error)) recordFrontendEvent('rpc-transport-error')
     const duration = Math.round(performance.now() - startedAt)
     console.error(
       `[ui->rust][rpc][out][#${requestId}] ${payload.namespace}.${payload.method} err ${duration}ms`,
-      error,
     )
     throw error
   }

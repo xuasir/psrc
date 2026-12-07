@@ -1,38 +1,128 @@
 use crate::repository::HostRepository;
 use crate::state::RepoState;
 use crate::{seed::seeded_state, HostRepoError};
-use chrono::Utc;
 use std::collections::HashSet;
 use std::sync::{Arc, RwLock};
 
 pub struct InMemoryHostRepository {
     pub(crate) state: Arc<RwLock<RepoState>>,
+    pub(crate) clock: app_core::ClockRef,
 }
 
 impl InMemoryHostRepository {
+    pub fn empty() -> Self {
+        Self::empty_with_clock(app_core::system_clock())
+    }
+    pub fn empty_with_clock(clock: app_core::ClockRef) -> Self {
+        Self::from_state(
+            RepoState {
+                manual_sequence: 0,
+                hosts: vec![],
+                preferences: Default::default(),
+                discovery_status: app_core::HostDiscoveryStatus {
+                    running: false,
+                    last_scan_at: None,
+                    generation: 0,
+                },
+            },
+            clock,
+        )
+    }
     pub fn seeded() -> Self {
+        Self::seeded_with_clock(app_core::system_clock())
+    }
+
+    pub fn seeded_with_clock(clock: app_core::ClockRef) -> Self {
+        Self::from_state(seeded_state(), clock)
+    }
+
+    pub(crate) fn from_state(state: RepoState, clock: app_core::ClockRef) -> Self {
         Self {
-            state: Arc::new(RwLock::new(seeded_state())),
+            state: Arc::new(RwLock::new(state)),
+            clock,
         }
     }
 
-    fn next_manual_id(hosts: &[app_core::HostDetail]) -> String {
-        let manual_count = hosts
+    pub(crate) fn upsert_manual_in_state(
+        &self,
+        state: &mut RepoState,
+        mut draft: app_core::ManualHostDraft,
+    ) -> Result<app_core::HostDetail, HostRepoError> {
+        Self::validate_manual_draft(&draft)?;
+        draft.address = app_core::HostAddress::parse(&draft.address)
+            .map_err(|e| HostRepoError::InvalidDraft(e.to_string()))?
+            .as_str()
+            .into();
+
+        let now = self.clock.now_rfc3339();
+        if let Some(id) = draft.id {
+            if let Some(existing) = state.hosts.iter_mut().find(|host| host.id == id) {
+                if existing.registration_record.is_some() && existing.platform != draft.platform {
+                    return Err(HostRepoError::InvalidDraft(
+                        "已配对主机的型号需要保持一致".into(),
+                    ));
+                }
+                existing.name = draft.name;
+                existing.address = Some(draft.address);
+                existing.platform = draft.platform;
+                existing.labels = draft.labels;
+                existing.note = draft.note;
+                if existing.registration_record.is_none() {
+                    existing.kind = app_core::HostKind::Manual;
+                }
+                existing.last_seen_at = Some(now.clone());
+                return Ok(existing.clone());
+            }
+            return Err(HostRepoError::NotFound(id));
+        }
+
+        let new_host = app_core::HostDetail {
+            id: Self::next_manual_id(state)?,
+            name: draft.name,
+            address: Some(draft.address),
+            kind: app_core::HostKind::Manual,
+            platform: draft.platform,
+            state: app_core::HostConnectionState::Offline,
+            capabilities: vec![
+                app_core::HostCapability::RemoteNetwork,
+                app_core::HostCapability::Streaming,
+            ],
+            labels: draft.labels,
+            registered_at: None,
+            registration_record: None,
+            discovery: None,
+            last_connected_at: None,
+            last_seen_at: Some(now),
+            note: draft.note,
+        };
+        state.hosts.push(new_host.clone());
+        Ok(new_host)
+    }
+
+    fn next_manual_id(state: &mut RepoState) -> Result<String, HostRepoError> {
+        let existing = state
+            .hosts
             .iter()
-            .filter(|host| host.kind == app_core::HostKind::Manual)
-            .count();
-        format!("manual-{}", manual_count + 1)
+            .filter_map(|h| {
+                h.id.strip_prefix("manual-")
+                    .and_then(|id| id.parse::<u64>().ok())
+            })
+            .max()
+            .unwrap_or(0);
+        state.manual_sequence = state
+            .manual_sequence
+            .max(existing)
+            .checked_add(1)
+            .ok_or(HostRepoError::Unavailable)?;
+        Ok(format!("manual-{}", state.manual_sequence))
     }
 
     fn validate_manual_draft(draft: &app_core::ManualHostDraft) -> Result<(), HostRepoError> {
         if draft.name.trim().is_empty() {
             return Err(HostRepoError::InvalidDraft("name is required".to_string()));
         }
-        if draft.address.trim().is_empty() {
-            return Err(HostRepoError::InvalidDraft(
-                "address is required".to_string(),
-            ));
-        }
+        app_core::HostAddress::parse(&draft.address)
+            .map_err(|e| HostRepoError::InvalidDraft(e.to_string()))?;
         Ok(())
     }
 
@@ -49,9 +139,14 @@ impl InMemoryHostRepository {
                 "discovered host name is required".to_string(),
             ));
         }
-        if draft.address.trim().is_empty() {
+        app_core::HostAddress::parse(&draft.address)
+            .map_err(|e| HostRepoError::InvalidDraft(e.to_string()))?;
+        if draft.protocol_data.host_request_port == Some(0) {
+            return Err(HostRepoError::InvalidDraft("发现端口需要非零值".into()));
+        }
+        if chrono::DateTime::parse_from_rfc3339(&draft.seen_at).is_err() {
             return Err(HostRepoError::InvalidDraft(
-                "discovered host address is required".to_string(),
+                "发现时间需要 RFC3339 格式".into(),
             ));
         }
         Ok(())
@@ -80,8 +175,60 @@ impl InMemoryHostRepository {
             last_discovered_at: draft.seen_at.clone(),
             discovered_address: draft.address.clone(),
             discovered_state: draft.state.clone(),
+            protocol_data: draft.protocol_data.clone(),
         };
-        if let Some(existing) = state.hosts.iter_mut().find(|host| host.id == draft.id) {
+        let device_id = draft.protocol_data.host_id.as_deref().unwrap_or(&draft.id);
+        let matched_id = state
+            .hosts
+            .iter()
+            .filter(|host| {
+                host.id == draft.id
+                    || host
+                        .discovery
+                        .as_ref()
+                        .and_then(|d| d.protocol_data.host_id.as_deref())
+                        == Some(device_id)
+                    || host
+                        .registration_record
+                        .as_ref()
+                        .is_some_and(|r| r.server_mac.eq_ignore_ascii_case(device_id))
+            })
+            .min_by_key(|host| host.registration_record.is_none())
+            .map(|host| host.id.clone());
+        // 手动记录保留应用 ID 和显示名；设备身份已知时优先按身份匹配。
+        let matched_id = matched_id.or_else(|| {
+            let address = app_core::HostAddress::parse(&draft.address).ok()?;
+            let mut matches = state.hosts.iter().filter(|host| {
+                host.kind == app_core::HostKind::Manual
+                    && host
+                        .discovery
+                        .as_ref()
+                        .and_then(|d| d.protocol_data.host_id.as_deref())
+                        .is_none()
+                    && host.registration_record.is_none()
+                    && host
+                        .address
+                        .as_deref()
+                        .and_then(|a| app_core::HostAddress::parse(a).ok())
+                        .as_ref()
+                        == Some(&address)
+            });
+            let id = matches.next()?.id.clone();
+            if matches.next().is_some() {
+                None
+            } else {
+                Some(id)
+            }
+        });
+        if let Some(existing) =
+            matched_id.and_then(|id| state.hosts.iter_mut().find(|host| host.id == id))
+        {
+            if existing.discovery.as_ref().is_some_and(|d| {
+                chrono::DateTime::parse_from_rfc3339(&d.last_discovered_at).ok()
+                    > chrono::DateTime::parse_from_rfc3339(&draft.seen_at).ok()
+            }) {
+                return;
+            }
             match existing.kind {
                 app_core::HostKind::Manual => {
                     existing.discovery = Some(observation);
@@ -91,6 +238,13 @@ impl InMemoryHostRepository {
                     existing.name = draft.name;
                     existing.address = Some(draft.address);
                     existing.platform = draft.platform;
+                    if !matches!(
+                        existing.state,
+                        app_core::HostConnectionState::Connecting
+                            | app_core::HostConnectionState::Connected
+                    ) {
+                        existing.state = draft.state;
+                    }
                     existing.discovery = Some(observation);
                     existing.last_seen_at = Some(draft.seen_at);
                     for capability in draft.capabilities {
@@ -131,9 +285,138 @@ impl InMemoryHostRepository {
             note: draft.note,
         });
     }
+
+    fn merge_discovery_snapshot(
+        &self,
+        state: &mut RepoState,
+        hosts: Vec<app_core::DiscoveredHostDraft>,
+    ) {
+        let discovered_ids: HashSet<String> = hosts.iter().map(|host| host.id.clone()).collect();
+        for host in hosts {
+            Self::upsert_discovered_host(state, host);
+        }
+        let now = self.clock.now_rfc3339();
+        for host in &mut state.hosts {
+            let observed_id = host
+                .discovery
+                .as_ref()
+                .and_then(|d| d.protocol_data.host_id.as_ref())
+                .unwrap_or(&host.id);
+            if !discovered_ids.contains(observed_id)
+                && host
+                    .discovery
+                    .as_ref()
+                    .is_some_and(|d| !d.is_fresh_at(&now))
+            {
+                if let Some(discovery) = &mut host.discovery {
+                    discovery.discovered_state = app_core::HostConnectionState::Offline;
+                }
+                if !matches!(
+                    host.state,
+                    app_core::HostConnectionState::Connecting
+                        | app_core::HostConnectionState::Connected
+                ) {
+                    host.state = app_core::HostConnectionState::Offline;
+                }
+            }
+        }
+    }
 }
 
 impl HostRepository for InMemoryHostRepository {
+    fn library(&self) -> crate::HostLibrary {
+        self.group_library()
+    }
+    fn preferences(&self) -> std::collections::BTreeMap<String, crate::HostPreferences> {
+        self.state
+            .read()
+            .map(|state| state.preferences.clone())
+            .unwrap_or_default()
+    }
+    fn update_preferences(
+        &self,
+        host_id: &str,
+        mut preferences: crate::HostPreferences,
+    ) -> Result<(), HostRepoError> {
+        let mut state = self.state.write().map_err(|_| HostRepoError::Unavailable)?;
+        if !state.hosts.iter().any(|host| host.id == host_id) {
+            return Err(HostRepoError::NotFound(host_id.into()));
+        }
+        // 保存状态与远程关联由专用事务维护，偏好编辑保留这些字段。
+        if let Some(current) = state.preferences.get(host_id) {
+            preferences.saved = current.saved;
+            preferences.psn_host_id = current.psn_host_id.clone();
+            preferences.direct_addresses = current.direct_addresses.clone();
+        }
+        if preferences.hidden {
+            preferences.auto_connect = false;
+        }
+        // 唯一目标在同一仓储事务中切换，隐藏目标同时释放自动连接选择。
+        if preferences.auto_connect {
+            for value in state.preferences.values_mut() {
+                value.auto_connect = false;
+            }
+        }
+        state.preferences.insert(host_id.into(), preferences);
+        Ok(())
+    }
+    fn upsert_remote_host(
+        &self,
+        id: String,
+        name: String,
+        platform: app_core::HostPlatform,
+    ) -> Result<app_core::HostDetail, HostRepoError> {
+        if !id.starts_with("psn-")
+            || id.len() > 160
+            || name.trim().is_empty()
+            || platform == app_core::HostPlatform::Unknown
+        {
+            return Err(HostRepoError::InvalidDraft(
+                "远程主机标识、名称和平台需要有效值".into(),
+            ));
+        }
+        let mut state = self.state.write().map_err(|_| HostRepoError::Unavailable)?;
+        let canonical = state
+            .preferences
+            .iter()
+            .find(|(_, p)| p.psn_host_id.as_deref() == Some(&id))
+            .map(|(id, _)| id.clone());
+        if let Some(host) = state
+            .hosts
+            .iter_mut()
+            .find(|host| host.id == canonical.as_deref().unwrap_or(&id))
+        {
+            if host.platform != platform {
+                return Err(HostRepoError::InvalidDraft("远程设备平台冲突".into()));
+            }
+            if canonical.is_none() {
+                host.name = name;
+            }
+            return Ok(host.clone());
+        }
+        let host = app_core::HostDetail {
+            id,
+            name,
+            platform,
+            address: None,
+            kind: app_core::HostKind::Manual,
+            state: app_core::HostConnectionState::Offline,
+            capabilities: vec![
+                app_core::HostCapability::RemoteNetwork,
+                app_core::HostCapability::Streaming,
+            ],
+            labels: vec![],
+            registered_at: None,
+            registration_record: None,
+            discovery: None,
+            last_connected_at: None,
+            last_seen_at: None,
+            note: None,
+        };
+        state.preferences.entry(host.id.clone()).or_default().saved = Some(false);
+        state.hosts.push(host.clone());
+        Ok(host)
+    }
     fn list_hosts(&self) -> Vec<app_core::HostSummary> {
         let guard = self.state.read().map_err(|_| HostRepoError::Unavailable);
         match guard {
@@ -156,49 +439,28 @@ impl HostRepository for InMemoryHostRepository {
             .ok_or_else(|| HostRepoError::NotFound(host_id.to_string()))
     }
 
+    fn stage_manual_host(
+        &self,
+        draft: app_core::ManualHostDraft,
+    ) -> Result<app_core::HostDetail, HostRepoError> {
+        self.stage_manual(draft)
+    }
+    fn save_host(
+        &self,
+        id: &str,
+        associate_with: Option<&str>,
+    ) -> Result<app_core::HostDetail, HostRepoError> {
+        self.save_candidate(id, associate_with)
+    }
+    fn discard_staged_host(&self, id: &str) -> Result<(), HostRepoError> {
+        self.discard_staged(id)
+    }
     fn upsert_manual_host(
         &self,
         draft: app_core::ManualHostDraft,
     ) -> Result<app_core::HostDetail, HostRepoError> {
-        Self::validate_manual_draft(&draft)?;
-
         let mut state = self.state.write().map_err(|_| HostRepoError::Unavailable)?;
-        let now = Utc::now().to_rfc3339();
-        if let Some(id) = draft.id {
-            if let Some(existing) = state.hosts.iter_mut().find(|host| host.id == id) {
-                existing.name = draft.name;
-                existing.address = Some(draft.address);
-                existing.platform = draft.platform;
-                existing.labels = draft.labels;
-                existing.note = draft.note;
-                existing.kind = app_core::HostKind::Manual;
-                existing.last_seen_at = Some(now.clone());
-                return Ok(existing.clone());
-            }
-            return Err(HostRepoError::NotFound(id));
-        }
-
-        let new_host = app_core::HostDetail {
-            id: Self::next_manual_id(&state.hosts),
-            name: draft.name,
-            address: Some(draft.address),
-            kind: app_core::HostKind::Manual,
-            platform: draft.platform,
-            state: app_core::HostConnectionState::Offline,
-            capabilities: vec![
-                app_core::HostCapability::RemoteNetwork,
-                app_core::HostCapability::Streaming,
-            ],
-            labels: draft.labels,
-            registered_at: None,
-            registration_record: None,
-            discovery: None,
-            last_connected_at: None,
-            last_seen_at: Some(now),
-            note: draft.note,
-        };
-        state.hosts.push(new_host.clone());
-        Ok(new_host)
+        self.upsert_manual_in_state(&mut state, draft)
     }
 
     fn upsert_discovered_hosts(
@@ -209,23 +471,37 @@ impl HostRepository for InMemoryHostRepository {
             Self::validate_discovered_draft(host)?;
         }
 
-        let discovered_ids: HashSet<String> = hosts.iter().map(|host| host.id.clone()).collect();
         let mut state = self.state.write().map_err(|_| HostRepoError::Unavailable)?;
-        for host in hosts {
-            Self::upsert_discovered_host(&mut state, host);
-        }
-
-        for host in &mut state.hosts {
-            if host.kind == app_core::HostKind::Discovered && !discovered_ids.contains(&host.id) {
-                host.state = app_core::HostConnectionState::Offline;
-            }
-        }
+        self.merge_discovery_snapshot(&mut state, hosts);
 
         Ok(state
             .hosts
             .iter()
             .map(app_core::HostDetail::to_summary)
             .collect())
+    }
+
+    fn apply_discovery_snapshot(
+        &self,
+        generation: u64,
+        hosts: Vec<app_core::DiscoveredHostDraft>,
+        scanned_at: String,
+    ) -> Result<bool, HostRepoError> {
+        let mut state = self.state.write().map_err(|_| HostRepoError::Unavailable)?;
+        if !state.discovery_status.running || state.discovery_status.generation != generation {
+            return Ok(false);
+        }
+        for host in &hosts {
+            Self::validate_discovered_draft(host)?;
+        }
+        if chrono::DateTime::parse_from_rfc3339(&scanned_at).is_err() {
+            return Err(HostRepoError::InvalidDraft(
+                "扫描时间需要 RFC3339 格式".into(),
+            ));
+        }
+        self.merge_discovery_snapshot(&mut state, hosts);
+        state.discovery_status.last_scan_at = Some(scanned_at);
+        Ok(true)
     }
 
     fn delete_host(&self, host_id: &str) -> Result<(), HostRepoError> {
@@ -235,6 +511,7 @@ impl HostRepository for InMemoryHostRepository {
         if prev_len == state.hosts.len() {
             return Err(HostRepoError::NotFound(host_id.to_string()));
         }
+        state.preferences.remove(host_id);
         Ok(())
     }
 
@@ -243,7 +520,15 @@ impl HostRepository for InMemoryHostRepository {
         status: app_core::HostDiscoveryStatus,
     ) -> Result<(), HostRepoError> {
         let mut state = self.state.write().map_err(|_| HostRepoError::Unavailable)?;
-        state.discovery_status = status;
+        state.discovery_status = app_core::HostDiscoveryStatus {
+            running: status.running,
+            last_scan_at: state.discovery_status.last_scan_at.clone(),
+            generation: state
+                .discovery_status
+                .generation
+                .checked_add(1)
+                .ok_or(HostRepoError::Unavailable)?,
+        };
         Ok(())
     }
 
@@ -254,6 +539,7 @@ impl HostRepository for InMemoryHostRepository {
             Err(_) => app_core::HostDiscoveryStatus {
                 running: false,
                 last_scan_at: None,
+                generation: 0,
             },
         }
     }
@@ -263,6 +549,7 @@ impl HostRepository for InMemoryHostRepository {
         host_id: &str,
         record: &app_core::HostRegistrationRecord,
     ) -> Result<(), HostRepoError> {
+        Self::validate_psn_account(host_id, record)?;
         let mut state = self.state.write().map_err(|_| HostRepoError::Unavailable)?;
         let host = state
             .hosts
@@ -270,6 +557,9 @@ impl HostRepository for InMemoryHostRepository {
             .find(|host| host.id == host_id)
             .ok_or_else(|| HostRepoError::NotFound(host_id.to_string()))?;
         host.registration_record = Some(record.clone());
+        if let Some(target) = &record.target {
+            host.platform = target.profile.platform();
+        }
         if host.registered_at.is_none() {
             host.registered_at = Some(record.completed_at.clone());
         }
@@ -290,7 +580,8 @@ impl HostRepository for InMemoryHostRepository {
                 .push(app_core::HostCapability::Registration);
         }
         host.state = app_core::HostConnectionState::Ready;
-        host.last_seen_at = Some(Utc::now().to_rfc3339());
+        host.last_seen_at = Some(self.clock.now_rfc3339());
+        state.preferences.entry(host_id.into()).or_default().saved = Some(true);
         Ok(())
     }
 }

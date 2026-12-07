@@ -7,7 +7,6 @@ use crate::{
     CONTROL_CHANNEL_HANDSHAKE_RETRY_LIMIT, RESUME_ATTEMPT_LIMIT, SESSION_NONCE_LEN,
     SESSION_REQUEST_PORT, SESSION_TRANSPORT_RETRY_LIMIT,
 };
-use chrono::Utc;
 
 impl StatefulControlSessionEngine {
     pub(super) fn handle_resume_result(
@@ -37,7 +36,7 @@ impl StatefulControlSessionEngine {
                     };
                     ControlSessionExecutionResult::Interrupted {
                         host_id: interrupted_host_id,
-                        at: Utc::now().to_rfc3339(),
+                        at: self.clock.now_rfc3339(),
                         message: format!(
                             "Control session resume attempt {attempt}/{RESUME_ATTEMPT_LIMIT} failed: {message}"
                         ),
@@ -53,7 +52,7 @@ impl StatefulControlSessionEngine {
                     self.resume_attempts = 0;
                     ControlSessionExecutionResult::Failed {
                         host_id: Some(interrupted_host_id),
-                        at: Utc::now().to_rfc3339(),
+                        at: self.clock.now_rfc3339(),
                         message: format!(
                             "Control session resume exceeded limit ({RESUME_ATTEMPT_LIMIT}): {message}"
                         ),
@@ -70,7 +69,7 @@ impl StatefulControlSessionEngine {
         &mut self,
         input: StartFlowInput,
     ) -> Result<ControlSessionExecutionResult, ControlProtocolError> {
-        let now = Utc::now().to_rfc3339();
+        let now = self.clock.now_rfc3339();
         let initial_expected_rp_version =
             expected_rp_version_for_platform(&input.platform).to_string();
         let mut current_expected_rp_version = initial_expected_rp_version.clone();

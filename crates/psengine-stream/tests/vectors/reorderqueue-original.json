@@ -1,0 +1,226 @@
+{
+  "source": {
+    "repository": "example",
+    "commit": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "date": "2026-12-04",
+    "method": "original test functions and assertions executed by temporary native clang/OpenSSL harness; wrappers capture runtime input/output",
+    "tests": [
+      "test/reorderqueue.c"
+    ]
+  },
+  "events": [
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "pull",
+      "ok": 0,
+      "after": 0,
+      "next": 42
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "push",
+      "sequence": 42,
+      "value": 0,
+      "strategy": 1,
+      "before": 0,
+      "after": 1,
+      "next": 42
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "pull",
+      "ok": 1,
+      "sequence": 42,
+      "value": 0,
+      "after": 0,
+      "next": 43
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "push",
+      "sequence": 42,
+      "value": 0,
+      "strategy": 1,
+      "before": 0,
+      "after": 0,
+      "next": 43
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "push",
+      "sequence": 46,
+      "value": 1,
+      "strategy": 1,
+      "before": 0,
+      "after": 4,
+      "next": 43
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "pull",
+      "ok": 0,
+      "after": 4,
+      "next": 43
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "push",
+      "sequence": 45,
+      "value": 2,
+      "strategy": 1,
+      "before": 4,
+      "after": 4,
+      "next": 43
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "pull",
+      "ok": 0,
+      "after": 4,
+      "next": 43
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "push",
+      "sequence": 44,
+      "value": 3,
+      "strategy": 1,
+      "before": 4,
+      "after": 4,
+      "next": 43
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "pull",
+      "ok": 0,
+      "after": 4,
+      "next": 43
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "push",
+      "sequence": 43,
+      "value": 4,
+      "strategy": 1,
+      "before": 4,
+      "after": 4,
+      "next": 43
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "push",
+      "sequence": 47,
+      "value": 5,
+      "strategy": 1,
+      "before": 4,
+      "after": 4,
+      "next": 43
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "push",
+      "sequence": 47,
+      "value": 5,
+      "strategy": 0,
+      "before": 4,
+      "after": 4,
+      "next": 44
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "pull",
+      "ok": 1,
+      "sequence": 44,
+      "value": 3,
+      "after": 3,
+      "next": 45
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "pull",
+      "ok": 1,
+      "sequence": 45,
+      "value": 2,
+      "after": 2,
+      "next": 46
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "pull",
+      "ok": 1,
+      "sequence": 46,
+      "value": 1,
+      "after": 1,
+      "next": 47
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "pull",
+      "ok": 1,
+      "sequence": 47,
+      "value": 5,
+      "after": 0,
+      "next": 48
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "pull",
+      "ok": 0,
+      "after": 0,
+      "next": 48
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "push",
+      "sequence": 1337,
+      "value": 6,
+      "strategy": 0,
+      "before": 0,
+      "after": 1,
+      "next": 1337
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "pull",
+      "ok": 1,
+      "sequence": 1337,
+      "value": 6,
+      "after": 0,
+      "next": 1338
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "push",
+      "sequence": 1338,
+      "value": 7,
+      "strategy": 0,
+      "before": 0,
+      "after": 1,
+      "next": 1338
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "push",
+      "sequence": 2000,
+      "value": 8,
+      "strategy": 0,
+      "before": 1,
+      "after": 1,
+      "next": 2000
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "pull",
+      "ok": 1,
+      "sequence": 2000,
+      "value": 8,
+      "after": 0,
+      "next": 2001
+    },
+    {
+      "test": "reorderqueue/reorder_queue_16",
+      "kind": "coverage",
+      "assertions": 167
+    }
+  ]
+}

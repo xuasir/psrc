@@ -1,0 +1,111 @@
+{
+  "source": {
+    "repository": "example",
+    "commit": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "method": "native C reference functions, clang / OpenSSL 3, isolated temporary harness",
+    "date": "2026-12-04",
+    "tests": [
+      "test/keystate.c"
+    ]
+  },
+  "commit": [
+    {
+      "low": 0,
+      "previous": 0,
+      "candidate": 0,
+      "after": 0
+    },
+    {
+      "low": 4919,
+      "previous": 0,
+      "candidate": 4919,
+      "after": 4919
+    },
+    {
+      "low": 4294901760,
+      "previous": 4919,
+      "candidate": 4294901760,
+      "after": 4294901760
+    },
+    {
+      "low": 4919,
+      "previous": 4294901760,
+      "candidate": 4294972215,
+      "after": 4294972215
+    },
+    {
+      "low": 4294906679,
+      "previous": 4294972215,
+      "candidate": 4294906679,
+      "after": 4294906679
+    },
+    {
+      "low": 1342177280,
+      "previous": 4294906679,
+      "candidate": 5637144576,
+      "after": 5637144576
+    },
+    {
+      "low": 2952790016,
+      "previous": 5637144576,
+      "candidate": 7247757312,
+      "after": 7247757312
+    },
+    {
+      "low": 0,
+      "previous": 7247757312,
+      "candidate": 8589934592,
+      "after": 8589934592
+    }
+  ],
+  "no_commit": [
+    {
+      "low": 0,
+      "previous": 0,
+      "candidate": 0,
+      "after": 0
+    },
+    {
+      "low": 4919,
+      "previous": 0,
+      "candidate": 4919,
+      "after": 0
+    },
+    {
+      "low": 4294901760,
+      "previous": 0,
+      "candidate": 4294901760,
+      "after": 0
+    },
+    {
+      "low": 4919,
+      "previous": 0,
+      "candidate": 4919,
+      "after": 0
+    },
+    {
+      "low": 4294906679,
+      "previous": 0,
+      "candidate": 4294906679,
+      "after": 0
+    },
+    {
+      "low": 1342177280,
+      "previous": 0,
+      "candidate": 1342177280,
+      "after": 0
+    },
+    {
+      "low": 2952790016,
+      "previous": 0,
+      "candidate": 2952790016,
+      "after": 0
+    },
+    {
+      "low": 0,
+      "previous": 0,
+      "candidate": 0,
+      "after": 0
+    }
+  ]
+}

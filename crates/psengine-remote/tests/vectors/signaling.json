@@ -1,0 +1,23 @@
+{
+  "reference":"4a0115e1b3fd3dd98384962b9779dea866122ba5",
+  "cases":[
+    {
+      "body":"{\"action\":\"OFFER\",\"reqId\":7,\"error\":0,\"connRequest\":{\"sid\":11,\"peerSid\":22,\"skey\":\"AAMGCQwPEhUYGx4hJCcqLQ==\",\"natType\":2,\"candidate\":[{\"type\":\"LOCAL\",\"addr\":\"192.168.1.3\",\"mappedAddr\":\"0.0.0.0\",\"port\":50000,\"mappedPort\":0},{\"type\":\"STATIC\",\"addr\":\"2001:db8::2\",\"mappedAddr\":\"0.0.0.0\",\"port\":50001,\"mappedPort\":0}],\"defaultRouteMacAddr\":\"\",\"localPeerAddr\":{\"accountId\":\"123456789\",\"platform\":\"REMOTE_PLAY\"},\"localHashedId\":\"AAECAwQFBgcICQoLDA0ODxAREhM=\"}}",
+      "name":"offer"
+    },
+    {
+      "body":"{\"action\":\"ACCEPT\",\"reqId\":8,\"error\":0,\"connRequest\":{\"sid\":11,\"peerSid\":22,\"skey\":\"AAAAAAAAAAAAAAAAAAAAAA==\",\"natType\":0,\"candidate\":[{\"type\":\"LOCAL\",\"addr\":\"192.168.1.3\",\"mappedAddr\":\"0.0.0.0\",\"port\":50000,\"mappedPort\":0}],\"defaultRouteMacAddr\":\"\",\"localPeerAddr\":{\"accountId\":\"123456789\",\"platform\":\"REMOTE_PLAY\"},\"localHashedId\":\"\"}}",
+      "name":"accept"
+    },
+    {
+      "body":"{\"action\":\"RESULT\",\"reqId\":9,\"error\":0,\"connRequest\":{}}",
+      "name":"result"
+    },
+    {
+      "body":"{\"action\":\"TERMINATE\",\"reqId\":10,\"error\":3,\"connRequest\":{}}",
+      "name":"terminate"
+    }
+  ],
+  "customData1":"QUFjT0ZSd2pLakU0UDBaTlZGdGlhUT09",
+  "customDecoded":"00070e151c232a31383f464d545b6269"
+}

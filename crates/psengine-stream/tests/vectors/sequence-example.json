@@ -1,0 +1,328 @@
+{
+  "source": {
+    "repository": "example",
+    "commit": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "method": "native C reference functions, clang / OpenSSL 3, isolated temporary harness",
+    "date": "2026-12-04",
+    "tests": [
+      "test/seqnum.c"
+    ],
+    "sweep_order": [
+      "gt(b,a)",
+      "gt(a,b)",
+      "lt(a,b)",
+      "lt(b,a)"
+    ],
+    "digest": "FNV-1a 32 over boolean results"
+  },
+  "sweep16": [
+    {
+      "step": 1,
+      "pairs": 65536,
+      "comparisons": 262144,
+      "fnv32": 1787076037
+    },
+    {
+      "step": 4095,
+      "pairs": 65536,
+      "comparisons": 262144,
+      "fnv32": 1787076037
+    }
+  ],
+  "cases": [
+    {
+      "a": 0,
+      "b": 0,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 0,
+      "b": 1,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 0,
+      "b": 32767,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 0,
+      "b": 32768,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 0,
+      "b": 32769,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 0,
+      "b": 65525,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 0,
+      "b": 65535,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 1,
+      "b": 0,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 1,
+      "b": 1,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 1,
+      "b": 32767,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 1,
+      "b": 32768,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 1,
+      "b": 32769,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 1,
+      "b": 65525,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 1,
+      "b": 65535,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 32767,
+      "b": 0,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 32767,
+      "b": 1,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 32767,
+      "b": 32767,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 32767,
+      "b": 32768,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 32767,
+      "b": 32769,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 32767,
+      "b": 65525,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 32767,
+      "b": 65535,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 32768,
+      "b": 0,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 32768,
+      "b": 1,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 32768,
+      "b": 32767,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 32768,
+      "b": 32768,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 32768,
+      "b": 32769,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 32768,
+      "b": 65525,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 32768,
+      "b": 65535,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 32769,
+      "b": 0,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 32769,
+      "b": 1,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 32769,
+      "b": 32767,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 32769,
+      "b": 32768,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 32769,
+      "b": 32769,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 32769,
+      "b": 65525,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 32769,
+      "b": 65535,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 65525,
+      "b": 0,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 65525,
+      "b": 1,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 65525,
+      "b": 32767,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 65525,
+      "b": 32768,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 65525,
+      "b": 32769,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 65525,
+      "b": 65525,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 65525,
+      "b": 65535,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 65535,
+      "b": 0,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 65535,
+      "b": 1,
+      "lt": true,
+      "gt": false
+    },
+    {
+      "a": 65535,
+      "b": 32767,
+      "lt": false,
+      "gt": false
+    },
+    {
+      "a": 65535,
+      "b": 32768,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 65535,
+      "b": 32769,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 65535,
+      "b": 65525,
+      "lt": false,
+      "gt": true
+    },
+    {
+      "a": 65535,
+      "b": 65535,
+      "lt": false,
+      "gt": false
+    }
+  ]
+}

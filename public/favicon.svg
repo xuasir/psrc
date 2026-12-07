@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
+  <title id="title">PSRC</title>
+  <desc id="description">PlayStation 蓝与冷白玻璃质感，Rust 齿轮圈环绕留有呼吸空间的抽象 PS 线条。</desc>
+  <defs>
+    <linearGradient id="glass" x1="300" y1="190" x2="760" y2="830" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F7FAFF"/>
+      <stop offset="0.24" stop-color="#E2EEFF"/>
+      <stop offset="0.52" stop-color="#BDD6FF"/>
+      <stop offset="0.8" stop-color="#70AAFF"/>
+      <stop offset="1" stop-color="#0070D1"/>
+    </linearGradient>
+    <linearGradient id="tile" x1="180" y1="120" x2="830" y2="920" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#101B2E"/>
+      <stop offset="0.46" stop-color="#060911"/>
+      <stop offset="1" stop-color="#080F1D"/>
+    </linearGradient>
+    <radialGradient id="ambient" cx="0.26" cy="0.12" r="0.92">
+      <stop offset="0" stop-color="#0070D1" stop-opacity="0.22"/>
+      <stop offset="0.6" stop-color="#00439C" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#00439C" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="240" y1="120" x2="800" y2="910" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.5"/>
+      <stop offset="0.3" stop-color="#BDD6FF" stop-opacity="0.09"/>
+      <stop offset="0.62" stop-color="#060911" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#0070D1" stop-opacity="0.24"/>
+    </linearGradient>
+    <linearGradient id="ios-blue" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0070D1"/>
+      <stop offset="0.42" stop-color="#00439C"/>
+      <stop offset="1" stop-color="#071329"/>
+    </linearGradient>
+    <linearGradient id="ios-dark" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#142644"/>
+      <stop offset="0.45" stop-color="#080E1A"/>
+      <stop offset="1" stop-color="#060911"/>
+    </linearGradient>
+    <linearGradient id="ios-tinted" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#454545"/>
+      <stop offset="1" stop-color="#121212"/>
+    </linearGradient>
+    <!-- 齿轮沿用 xbxrc 的品牌轮廓，中央以开放曲线表达 P 与横向 S 的意象。 -->
+    <path id="rust-gear" fill-rule="evenodd" d="M 486 193 L 482 194 L 479 197 L 475 221 L 472 228 L 452 233 L 448 233 L 427 239 L 423 239 L 404 211 L 400 210 L 397 212 L 394 212 L 364 225 L 345 236 L 344 242 L 349 255 L 353 272 L 335 284 L 315 300 L 294 287 L 286 283 L 283 283 L 267 299 L 252 318 L 243 332 L 244 338 L 265 359 L 262 367 L 250 386 L 242 402 L 229 402 L 228 401 L 211 400 L 206 405 L 206 408 L 200 426 L 200 430 L 196 443 L 193 459 L 194 463 L 197 466 L 212 471 L 225 477 L 224 524 L 222 526 L 196 536 L 193 540 L 193 544 L 205 598 L 210 601 L 241 600 L 248 618 L 262 643 L 246 660 L 241 667 L 241 671 L 248 682 L 264 701 L 279 716 L 281 717 L 287 716 L 311 703 L 328 719 L 349 734 L 352 738 L 343 764 L 344 770 L 346 772 L 383 790 L 396 795 L 401 795 L 405 792 L 422 769 L 424 769 L 428 771 L 452 777 L 470 780 L 473 783 L 474 794 L 479 814 L 483 816 L 530 816 L 531 815 L 541 815 L 545 812 L 551 782 L 554 780 L 564 779 L 597 770 L 602 770 L 616 791 L 620 795 L 625 796 L 643 789 L 677 772 L 679 770 L 680 765 L 678 756 L 671 737 L 672 735 L 686 726 L 712 703 L 736 717 L 742 717 L 753 707 L 765 693 L 781 672 L 781 666 L 778 661 L 761 643 L 773 621 L 782 600 L 810 601 L 814 600 L 818 596 L 820 584 L 822 580 L 830 540 L 828 535 L 804 527 L 799 524 L 798 478 L 800 476 L 826 466 L 829 462 L 829 456 L 820 416 L 815 402 L 812 400 L 781 402 L 779 400 L 768 377 L 758 361 L 758 359 L 779 337 L 780 330 L 778 326 L 763 307 L 741 283 L 735 283 L 707 300 L 685 282 L 672 274 L 671 269 L 679 243 L 679 235 L 644 218 L 623 210 L 620 211 L 617 214 L 602 238 L 599 240 L 580 234 L 552 229 L 550 226 L 550 222 L 548 221 L 549 216 L 546 200 L 544 196 L 541 194 L 533 194 L 532 193 Z M 494 210 L 529 210 L 532 219 L 534 240 L 536 243 L 544 245 L 552 245 L 553 246 L 570 248 L 594 254 L 604 258 L 607 258 L 611 255 L 624 235 L 629 231 L 656 243 L 659 246 L 659 251 L 657 255 L 657 258 L 650 276 L 651 279 L 680 298 L 704 319 L 709 320 L 735 303 L 749 318 L 759 331 L 757 335 L 740 352 L 738 356 L 738 359 L 751 381 L 760 399 L 768 419 L 771 421 L 775 421 L 783 419 L 801 418 L 803 420 L 803 423 L 805 427 L 810 451 L 809 454 L 782 464 L 780 468 L 781 478 L 782 479 L 782 492 L 783 493 L 781 535 L 783 538 L 797 542 L 810 548 L 810 554 L 806 569 L 806 573 L 802 583 L 789 583 L 788 582 L 775 582 L 774 581 L 769 584 L 761 606 L 751 626 L 739 644 L 740 647 L 760 668 L 759 672 L 751 682 L 737 697 L 719 687 L 714 683 L 708 682 L 694 696 L 675 712 L 652 727 L 651 734 L 653 737 L 660 760 L 658 762 L 628 776 L 611 752 L 608 750 L 604 750 L 594 754 L 571 760 L 555 763 L 549 763 L 548 764 L 541 764 L 538 765 L 535 769 L 531 796 L 529 799 L 494 799 L 492 795 L 488 768 L 485 765 L 449 759 L 421 750 L 413 751 L 395 775 L 386 772 L 365 762 L 363 760 L 373 731 L 370 726 L 367 725 L 343 708 L 315 682 L 311 682 L 291 695 L 285 697 L 263 672 L 262 669 L 282 648 L 283 642 L 269 620 L 259 599 L 256 588 L 252 582 L 240 582 L 239 583 L 221 583 L 220 582 L 216 569 L 212 549 L 218 545 L 238 539 L 242 536 L 241 485 L 242 484 L 243 468 L 241 464 L 215 454 L 213 452 L 217 429 L 220 420 L 222 418 L 253 420 L 256 417 L 263 398 L 270 386 L 271 382 L 285 360 L 285 354 L 264 333 L 271 322 L 287 304 L 314 320 L 317 320 L 322 317 L 331 308 L 350 293 L 363 284 L 371 280 L 373 278 L 373 272 L 371 269 L 371 266 L 369 263 L 369 260 L 364 247 L 366 244 L 371 241 L 396 231 L 404 241 L 413 256 L 416 258 L 454 248 L 484 244 L 489 239 L 491 222 Z"/>
+    <path id="ps-logo" d="M 472 642 L 472 370 C 542 382 596 410 596 459 C 596 495 576 515 550 506 L 550 431 M 430 548 L 390 563 C 360 574 357 590 389 599 C 403 603 421 602 437 596 M 550 558 C 592 541 631 540 654 551 C 681 564 653 583 627 594 L 550 624"/>
+  </defs>
+  <!-- 平台导出脚本仅替换底板，保持品牌图形一致。 -->
+  <g id="icon-background">
+    <rect x="120" y="118" width="784" height="788" rx="148" fill="url(#tile)"/>
+    <rect x="120" y="118" width="784" height="788" rx="148" fill="url(#ambient)"/>
+    <rect x="120.75" y="118.75" width="782.5" height="786.5" rx="147.25" fill="none" stroke="url(#edge)" stroke-width="1.5"/>
+  </g>
+  <g id="brand-mark" stroke-linejoin="round" stroke-linecap="round">
+    <use href="#rust-gear" transform="translate(0 3)" fill="#003087" opacity="0.38"/>
+    <use href="#ps-logo" transform="translate(0 3)" fill="none" stroke="#003087" stroke-width="22" opacity="0.38"/>
+    <use href="#rust-gear" fill="url(#glass)"/>
+    <use href="#ps-logo" fill="none" stroke="url(#glass)" stroke-width="22"/>
+  </g>
+</svg>

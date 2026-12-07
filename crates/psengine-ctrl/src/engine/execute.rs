@@ -3,14 +3,45 @@ use crate::{
     ControlProtocolError, ControlSessionCommand, ControlSessionEngine,
     ControlSessionExecutionResult, ControlSessionStartRequest, ControlSignal, RESUME_ATTEMPT_LIMIT,
 };
-use chrono::Utc;
 
 impl ControlSessionEngine for StatefulControlSessionEngine {
+    fn install_remote_socket(
+        &mut self,
+        socket: std::net::UdpSocket,
+        config: psengine_remote::rudp::Config,
+    ) -> Result<(), ControlProtocolError> {
+        self.real
+            .as_mut()
+            .ok_or(ControlProtocolError::Unavailable)?
+            .install_remote_socket(socket, config)
+    }
+    fn request_remote_switch(&mut self) -> Result<(), ControlProtocolError> {
+        self.real
+            .as_mut()
+            .ok_or(ControlProtocolError::Unavailable)?
+            .request_remote_switch()
+    }
+    fn restore_lan_transport(&mut self) {
+        if let Some(real) = self.real.as_mut() {
+            real.restore_lan_transport();
+        }
+    }
+    fn control_context(&self) -> Option<crate::ControlSessionContext> {
+        self.real
+            .as_ref()
+            .and_then(ControlSessionEngine::control_context)
+    }
     fn execute(
         &mut self,
         command: ControlSessionCommand,
     ) -> Result<ControlSessionExecutionResult, ControlProtocolError> {
+        if let Some(real) = &mut self.real {
+            return real.execute(command);
+        }
         match command {
+            ControlSessionCommand::Configure(_) | ControlSessionCommand::SendControl(_) => {
+                Err(ControlProtocolError::Unavailable)
+            }
             ControlSessionCommand::Start(ControlSessionStartRequest { launch_request, .. }) => {
                 if !matches!(self.state, ControlEngineState::Idle) {
                     return Err(ControlProtocolError::InvalidPhase(
@@ -72,7 +103,7 @@ impl ControlSessionEngine for StatefulControlSessionEngine {
                         "login PIN is required".to_string(),
                     ));
                 }
-                let now = Utc::now().to_rfc3339();
+                let now = self.clock.now_rfc3339();
                 if pin.trim() != "1234" {
                     self.state = ControlEngineState::AwaitingLoginPin {
                         host_id: host_id.clone(),
@@ -103,7 +134,7 @@ impl ControlSessionEngine for StatefulControlSessionEngine {
                         "interruption reason is required".to_string(),
                     ));
                 }
-                let now = Utc::now().to_rfc3339();
+                let now = self.clock.now_rfc3339();
                 let host_id = match &self.state {
                     ControlEngineState::AwaitingLoginPin { host_id, .. }
                     | ControlEngineState::Ready { host_id } => host_id.clone(),
@@ -176,7 +207,7 @@ impl ControlSessionEngine for StatefulControlSessionEngine {
                     };
                     Ok(ControlSessionExecutionResult::AwaitingLoginPin {
                         host_id,
-                        at: Utc::now().to_rfc3339(),
+                        at: self.clock.now_rfc3339(),
                         message: if pin_incorrect {
                             "Control session requested login PIN again".to_string()
                         } else {
@@ -201,7 +232,7 @@ impl ControlSessionEngine for StatefulControlSessionEngine {
                     };
                     Ok(ControlSessionExecutionResult::Ready {
                         host_id,
-                        at: Utc::now().to_rfc3339(),
+                        at: self.clock.now_rfc3339(),
                         message: "Control session authenticated by control signal".to_string(),
                     })
                 }
@@ -222,7 +253,7 @@ impl ControlSessionEngine for StatefulControlSessionEngine {
                     self.resume_attempts = 0;
                     Ok(ControlSessionExecutionResult::Disconnected {
                         host_id,
-                        at: Utc::now().to_rfc3339(),
+                        at: self.clock.now_rfc3339(),
                         message: match reason {
                             Some(reason) if !reason.trim().is_empty() => {
                                 format!("Control session disconnected by signal: {}", reason.trim())
@@ -236,7 +267,7 @@ impl ControlSessionEngine for StatefulControlSessionEngine {
                 if !self.should_poll_control_signal() {
                     return Ok(ControlSessionExecutionResult::Noop {
                         host_id: None,
-                        at: Utc::now().to_rfc3339(),
+                        at: self.clock.now_rfc3339(),
                         message: "Control signal polling skipped because session is not active"
                             .to_string(),
                     });
@@ -248,7 +279,7 @@ impl ControlSessionEngine for StatefulControlSessionEngine {
                             Err(ControlProtocolError::InvalidPhase(message)) => {
                                 Ok(ControlSessionExecutionResult::Noop {
                                     host_id: self.current_host_id(),
-                                    at: Utc::now().to_rfc3339(),
+                                    at: self.clock.now_rfc3339(),
                                     message: format!(
                                         "Control signal ignored due to phase mismatch: {message}"
                                     ),
@@ -259,7 +290,7 @@ impl ControlSessionEngine for StatefulControlSessionEngine {
                     }
                     None => Ok(ControlSessionExecutionResult::Noop {
                         host_id: self.current_host_id(),
-                        at: Utc::now().to_rfc3339(),
+                        at: self.clock.now_rfc3339(),
                         message: "Control signal source has no pending signal".to_string(),
                     }),
                 }
@@ -277,7 +308,7 @@ impl ControlSessionEngine for StatefulControlSessionEngine {
                 self.resume_attempts = 0;
                 Ok(ControlSessionExecutionResult::Disconnected {
                     host_id,
-                    at: Utc::now().to_rfc3339(),
+                    at: self.clock.now_rfc3339(),
                     message: "Control session disconnected".to_string(),
                 })
             }
@@ -294,7 +325,7 @@ impl ControlSessionEngine for StatefulControlSessionEngine {
                 self.resume_attempts = 0;
                 Ok(ControlSessionExecutionResult::Cancelled {
                     host_id,
-                    at: Utc::now().to_rfc3339(),
+                    at: self.clock.now_rfc3339(),
                     message: "Pending control session cancelled".to_string(),
                 })
             }

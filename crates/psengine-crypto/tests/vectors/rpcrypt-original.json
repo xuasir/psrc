@@ -1,0 +1,291 @@
+{
+  "source": {
+    "repository": "example",
+    "commit": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "date": "2026-12-04",
+    "method": "original test functions and assertions executed by temporary native clang/OpenSSL harness; wrappers capture runtime input/output",
+    "tests": [
+      "test/rpcrypt.c"
+    ]
+  },
+  "events": [
+    {
+      "test": "rpcrypt/bright_ambassador_ps4_pre10",
+      "kind": "auth",
+      "family": 900,
+      "nonce": "430967ae364b1c452662377abf3fe939",
+      "morning": "d2789f5185a799a24452779c2b83cf07",
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52"
+    },
+    {
+      "test": "rpcrypt/bright_ambassador_ps4_pre10",
+      "kind": "coverage",
+      "assertions": 2
+    },
+    {
+      "test": "rpcrypt/bright_ambassador",
+      "kind": "auth",
+      "family": 1000,
+      "nonce": "ae92e764882651ef89018cfa696c6938",
+      "morning": "74a59c9693c2083ba6a84ba050fa8e5a",
+      "key": "67408c5e65665ad291a832ebe2d90abb",
+      "seed": "92bee219b9d5b1abc6494577a421e9bd"
+    },
+    {
+      "test": "rpcrypt/bright_ambassador",
+      "kind": "coverage",
+      "assertions": 2
+    },
+    {
+      "test": "rpcrypt/iv_ps4_pre10",
+      "kind": "auth",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "nonce": "430967ae364b1c452662377abf3fe939",
+      "morning": "d2789f5185a799a24452779c2b83cf07"
+    },
+    {
+      "test": "rpcrypt/iv_ps4_pre10",
+      "kind": "iv",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "counter": 0,
+      "output": "0629be04e9911c48b45c026db7b78846",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/iv_ps4_pre10",
+      "kind": "iv",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "counter": 0,
+      "output": "0629be04e9911c48b45c026db7b78846",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/iv_ps4_pre10",
+      "kind": "iv",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "counter": 72623859790382856,
+      "output": "3fd0830ac730fc56752dbeb82c68a704",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/iv_ps4_pre10",
+      "kind": "iv",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "counter": 72623859790382856,
+      "output": "3fd0830ac730fc56752dbeb82c68a704",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/iv_ps4_pre10",
+      "kind": "coverage",
+      "assertions": 4
+    },
+    {
+      "test": "rpcrypt/iv_regist_ps4",
+      "kind": "registration",
+      "family": 1000,
+      "key": "be218c1dee7f12e8016c4bc56a57f11a",
+      "seed": "3e7e7a825973adab2f694346bd44dab5",
+      "selector": 0,
+      "pin": 0,
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/iv_regist_ps4",
+      "kind": "iv",
+      "family": 1000,
+      "key": "be218c1dee7f12e8016c4bc56a57f11a",
+      "seed": "3e7e7a825973adab2f694346bd44dab5",
+      "counter": 0,
+      "output": "ac489977f92ac55bb9093c33b6113c46",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/iv_regist_ps4",
+      "kind": "coverage",
+      "assertions": 1
+    },
+    {
+      "test": "rpcrypt/iv_regist_ps5",
+      "kind": "registration",
+      "family": 1000100,
+      "key": "2406fffd78d20ce551d6b851642e1ac5",
+      "seed": "3e7e7a825973adab2f694346bd44dab5",
+      "selector": 0,
+      "pin": 0,
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/iv_regist_ps5",
+      "kind": "iv",
+      "family": 1000100,
+      "key": "2406fffd78d20ce551d6b851642e1ac5",
+      "seed": "3e7e7a825973adab2f694346bd44dab5",
+      "counter": 0,
+      "output": "9044408273f8044dca767b5a16394d64",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/iv_regist_ps5",
+      "kind": "coverage",
+      "assertions": 1
+    },
+    {
+      "test": "rpcrypt/bright_regist_ps4",
+      "kind": "registration",
+      "family": 1000,
+      "key": "edfc1dc5a2fe2d7f09198575336c1316",
+      "seed": "dca1c84dfe50d65722da09654231e7c2",
+      "selector": 30,
+      "pin": 78703893,
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/bright_regist_ps4",
+      "kind": "coverage",
+      "assertions": 1
+    },
+    {
+      "test": "rpcrypt/bright_regist_ps5",
+      "kind": "registration",
+      "family": 1000100,
+      "key": "e29d644c141b9d617431a56d34cfc17f",
+      "seed": "dca1c84dfe50d65722da09654231e7c2",
+      "selector": 30,
+      "pin": 78703893,
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/bright_regist_ps5",
+      "kind": "coverage",
+      "assertions": 1
+    },
+    {
+      "test": "rpcrypt/encrypt_ps4_pre10",
+      "kind": "auth",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "nonce": "430967ae364b1c452662377abf3fe939",
+      "morning": "d2789f5185a799a24452779c2b83cf07"
+    },
+    {
+      "test": "rpcrypt/encrypt_ps4_pre10",
+      "kind": "encrypt",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "counter": 72623859790382856,
+      "input": "1337c0ffee",
+      "output": "404863ebb4",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/encrypt_ps4_pre10",
+      "kind": "encrypt",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "counter": 72623859790382856,
+      "input": "dfa8a3d26ad7f34c4f874ceb8c57fb3f",
+      "output": "8cd700c630253a181520eb26f7edab15",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/encrypt_ps4_pre10",
+      "kind": "encrypt",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "counter": 72623859790382856,
+      "input": "080d80c7b22b9ff3e2d7c8a5b092d5008de6d774",
+      "output": "5b7223d3e8d956a7b8706f68cb28852a06a5d2e0",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/encrypt_ps4_pre10",
+      "kind": "encrypt",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "counter": 72623859790382856,
+      "input": "a106911b4974e07303e84742084d834ef326147bde2df67d47968c3b66957e5d",
+      "output": "f279320f13862927594fe08f73f7d3649d807e90d1f5d818e7be1629fb482bf8",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/encrypt_ps4_pre10",
+      "kind": "coverage",
+      "assertions": 4
+    },
+    {
+      "test": "rpcrypt/decrypt_ps4_pre10",
+      "kind": "auth",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "nonce": "430967ae364b1c452662377abf3fe939",
+      "morning": "d2789f5185a799a24452779c2b83cf07"
+    },
+    {
+      "test": "rpcrypt/decrypt_ps4_pre10",
+      "kind": "decrypt",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "counter": 72623859790382856,
+      "input": "8dd21dfb",
+      "output": "deadbeef",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/decrypt_ps4_pre10",
+      "kind": "decrypt",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "counter": 72623859790382856,
+      "input": "eb224eb773946a316edde58729dcd56b",
+      "output": "b85deda32966a365347a424a52668541",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/decrypt_ps4_pre10",
+      "kind": "decrypt",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "counter": 72623859790382856,
+      "input": "2bd81d86390e2dd7de2db5bcba5ee978eec93b18",
+      "output": "78a7be9263fce483848a1271c1e4b952f2bbcd39",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/decrypt_ps4_pre10",
+      "kind": "decrypt",
+      "family": 900,
+      "key": "a44e2a165e20d30faa118bc77ca7dc11",
+      "seed": "1da8b91f6e26642ebc088b004f015b52",
+      "counter": 72623859790382856,
+      "input": "2b80daa05e8d2e1de19516b1edd2c38ab8cc6c42578dc57df15c044297253a91",
+      "output": "78ff79b4047fe749bb32b17c966893a086a65638792aa803679bf2822d1a0829",
+      "error": 0
+    },
+    {
+      "test": "rpcrypt/decrypt_ps4_pre10",
+      "kind": "coverage",
+      "assertions": 4
+    }
+  ]
+}

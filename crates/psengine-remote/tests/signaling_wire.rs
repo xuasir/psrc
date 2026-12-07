@@ -1,0 +1,130 @@
+use base64::{engine::general_purpose::STANDARD, Engine};
+use psengine_remote::signaling::*;
+use serde_json::{json, Value};
+fn vectors() -> Value {
+    serde_json::from_str(include_str!("vectors/signaling.json")).unwrap()
+}
+#[test]
+fn four_reference_session_messages_and_registration_data_match() {
+    let vectors = vectors();
+    for case in vectors["cases"].as_array().unwrap() {
+        let body = case["body"].as_str().unwrap();
+        let payload = format!("ver=1.0, type=text, body={body}");
+        let message = SessionMessage::parse(&payload).unwrap();
+        let encoded = message.payload().unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(encoded.split_once("body=").unwrap().1).unwrap(),
+            serde_json::from_str::<Value>(body).unwrap()
+        );
+        let decoded = SessionMessage::parse(&encoded).unwrap();
+        assert_eq!(decoded, message);
+    }
+    let data = decode_registration_data(vectors["customData1"].as_str().unwrap()).unwrap();
+    let hex: String = data.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(hex, vectors["customDecoded"]);
+}
+#[test]
+fn peculiar_peer_field_is_repaired_without_modifying_escaped_strings() {
+    let body = vectors()["cases"][0]["body"].as_str().unwrap().to_string();
+    let malformed = body.replace(
+        "\"localPeerAddr\":{\"accountId\":\"123456789\",\"platform\":\"REMOTE_PLAY\"},",
+        "\"localPeerAddr\":,",
+    );
+    let parsed = SessionMessage::parse(&format!("ver=1.0, type=text, body={malformed}")).unwrap();
+    assert!(parsed.connection.unwrap().peer.is_none());
+    let mut value: Value = serde_json::from_str(&body).unwrap();
+    value["extension"] = json!("a \"localPeerAddr\":, inside a string");
+    assert!(SessionMessage::parse(&format!("ver=1.0, type=text, body={value}")).is_ok());
+    for (field, bad) in [
+        ("skey", json!("")),
+        ("localHashedId", json!(STANDARD.encode([1; 19]))),
+        ("sid", json!(65536)),
+        ("candidate", json!([])),
+        ("defaultRouteMacAddr", json!("aa:bb")),
+    ] {
+        let mut broken = value.clone();
+        broken["connRequest"][field] = bad;
+        assert!(SessionMessage::parse(&format!("ver=1.0, type=text, body={broken}")).is_err());
+    }
+    let mut broken = value;
+    broken["reqId"] = json!(-1);
+    assert!(SessionMessage::parse(&format!("ver=1.0, type=text, body={broken}")).is_err());
+}
+#[test]
+fn notification_scopes_and_app_psn_identity_are_preserved_and_secrets_redacted() {
+    let identity = app_psn::Identity {
+        account_id: app_psn::account_id("123456789").unwrap(),
+        online_id: "player".into(),
+    };
+    let credentials = PsnCredentials::from_identity(&identity, "test-token".into()).unwrap();
+    assert_eq!(credentials.account_id, 123456789);
+    assert!(!format!("{credentials:?}").contains("test-token"));
+    let notice = json!({"dataType":"psn:sessionManager:sys:rps:customData1:updated","sessionId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","to":{"accountId":"123456789"},"body":{"data":{"customData1":vectors()["customData1"]}}});
+    let parsed = Notice::parse(notice.to_string().as_bytes()).unwrap();
+    assert_eq!(parsed.account_id, Some(123456789));
+    assert!(matches!(parsed.kind, NoticeKind::RegistrationData(_)));
+    assert!(format!("{parsed:?}").contains("REDACTED"));
+    for n in [15, 21] {
+        assert!(decode_registration_data(&STANDARD.encode(STANDARD.encode(vec![1; n]))).is_err());
+    }
+    for n in [16, 17, 18, 19, 20] {
+        assert_eq!(
+            &*decode_registration_data(&STANDARD.encode(STANDARD.encode(vec![1; n]))).unwrap(),
+            &[1; 16]
+        );
+    }
+}
+
+#[test]
+fn real_psn_48_hex_client_duid_member_notifications_parse_and_reject_malformed_ids() {
+    let client_duid = "0000000700410080341d63c6deb8cc3428013f4311a9440E";
+    let created = json!({
+        "version": "2.1",
+        "method": 3001,
+        "dataType": "psn:sessionManager:sys:rps:members:created",
+        "to": { "accountId": 123456789u64, "onlineId": "player" },
+        "body": {
+            "data": {
+                "sessionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "members": [{
+                    "accountId": "123456789",
+                    "deviceUniqueId": client_duid,
+                    "platform": "REMOTE_PLAY"
+                }]
+            }
+        }
+    });
+    let parsed = Notice::parse(created.to_string().as_bytes()).unwrap();
+    assert_eq!(
+        parsed.session_id.as_deref(),
+        Some("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+    );
+    assert_eq!(parsed.account_id, Some(123456789));
+    match parsed.kind {
+        NoticeKind::MembersCreated(members) => {
+            assert_eq!(members.len(), 1);
+            assert_eq!(members[0].device_id, client_duid.to_ascii_lowercase());
+            assert_eq!(members[0].platform.as_deref(), Some("REMOTE_PLAY"));
+            assert_eq!(members[0].account_id, Some(123456789));
+        }
+        other => panic!("unexpected notice kind: {other:?}"),
+    }
+    for bad in [
+        "",
+        "short",
+        "000000070041008",
+        "gg".repeat(24).as_str(),
+        "11".repeat(33).as_str(),
+    ] {
+        let invalid = json!({
+            "dataType": "psn:sessionManager:sys:rps:members:created",
+            "sessionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "to": { "accountId": 123456789u64 },
+            "body": { "data": { "members": [{ "deviceUniqueId": bad, "platform": "REMOTE_PLAY" }] } }
+        });
+        assert!(
+            Notice::parse(invalid.to_string().as_bytes()).is_err(),
+            "{bad}"
+        );
+    }
+}

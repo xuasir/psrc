@@ -1,0 +1,1562 @@
+{
+  "source": {
+    "repository": "example",
+    "commit": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "method": "native C reference functions, clang / OpenSSL 3, isolated temporary harness",
+    "date": "2026-12-04",
+    "tests": [
+      "test/http.c"
+    ],
+    "derivation": "original seeds, legal token / OWS variants and bounded malformed variants; policy expectations separate from native observations"
+  },
+  "cases": [
+    {
+      "name": "original_crlf",
+      "group": "boundary",
+      "input": "HTTP/1.1 200 OK\r\nContent-type: text/html, text, plain\r\nUltimate Ability: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "Ultimate Ability",
+            "Gamer"
+          ],
+          [
+            "Content-type",
+            "text/html, text, plain"
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "space in field name"
+    },
+    {
+      "name": "original_lf",
+      "group": "boundary",
+      "input": "HTTP/1.1 200 Ok\nContent-type: text/html, text, plain\nUltimate Ability:Gamer\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "Ultimate Ability",
+            "Gamer"
+          ],
+          [
+            "Content-type",
+            "text/html, text, plain"
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "space in field name; LF tool input"
+    },
+    {
+      "name": "seed_legal_fields",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nContent-type: text/html, text, plain\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "Content-type",
+            "text/html, text, plain"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "legal token seed"
+    },
+    {
+      "name": "tchar_0",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX!Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X!Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_1",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX#Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X#Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_2",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX$Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X$Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_3",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX%Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X%Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_4",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX&Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X&Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_5",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX'Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X'Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_6",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX*Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X*Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_7",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX+Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X+Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_8",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_9",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX.Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X.Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_10",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX^Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X^Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_11",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX_Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X_Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_12",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX`Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X`Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_13",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX|Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X|Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "tchar_14",
+      "group": "tokens",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX~Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X~Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP token character"
+    },
+    {
+      "name": "htab_ows",
+      "group": "ows",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce:\t AAECAwQFBgcICQoLDA0ODw== \t\r\nRP-Version: 1.0\r\nX-Trace: one\ttwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\ttwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "\t AAECAwQFBgcICQoLDA0ODw== \t"
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "SP / HTAB OWS trimming, inner HTAB retained"
+    },
+    {
+      "name": "same_duplicate",
+      "group": "ows",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nrp-version:\t1.0\t\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "rp-version",
+            "\t1.0\t"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "same value after OWS; case insensitive"
+    },
+    {
+      "name": "conflict_duplicate",
+      "group": "duplicate",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nrp-version: 10.0\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "rp-version",
+            "10.0"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "conflicting duplicate rejected"
+    },
+    {
+      "name": "field_whitespace_0",
+      "group": "field_whitespace",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\n X-Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            " X-Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "field name must be token without whitespace"
+    },
+    {
+      "name": "field_whitespace_1",
+      "group": "field_whitespace",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace : Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace ",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "field name must be token without whitespace"
+    },
+    {
+      "name": "field_whitespace_2",
+      "group": "field_whitespace",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\n\tX-Trace: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "\tX-Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "field name must be token without whitespace"
+    },
+    {
+      "name": "field_whitespace_3",
+      "group": "field_whitespace",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace\t: Gamer\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace\t",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "field name must be token without whitespace"
+    },
+    {
+      "name": "value_ctl_0",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0000two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_1",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0001two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0001two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_2",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0002two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0002two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_3",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0003two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0003two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_4",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0004two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0004two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_5",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0005two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0005two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_6",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0006two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0006two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_7",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0007two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0007two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_8",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\btwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\btwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_10",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\ntwo\r\n\r\n",
+      "reference": {
+        "error": 11,
+        "status": 200,
+        "headers": []
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_11",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u000btwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u000btwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_12",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\ftwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\ftwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_13",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\rtwo\r\n\r\n",
+      "reference": {
+        "error": 11,
+        "status": 200,
+        "headers": []
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_14",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u000etwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u000etwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_15",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u000ftwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u000ftwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_16",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0010two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0010two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_17",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0011two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0011two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_18",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0012two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0012two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_19",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0013two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0013two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_20",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0014two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0014two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_21",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0015two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0015two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_22",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0016two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0016two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_23",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0017two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0017two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_24",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0018two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0018two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_25",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u0019two\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u0019two"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_26",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u001atwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u001atwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_27",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u001btwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u001btwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_28",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u001ctwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u001ctwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_29",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u001dtwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u001dtwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_30",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u001etwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u001etwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_31",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u001ftwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u001ftwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "value_ctl_127",
+      "group": "value_controls",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: one\u007ftwo\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "one\u007ftwo"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "ASCII CTL / DEL rejected"
+    },
+    {
+      "name": "valid_lf_tool",
+      "group": "boundary",
+      "input": "HTTP/1.1 200 OK\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\nRP-Version: 1.0\nX-Trace: Gamer\n\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": true,
+      "policy": "registry text utility LF input; network uses CRLF framing"
+    },
+    {
+      "name": "valid_unterminated_tool",
+      "group": "boundary",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: Gamer\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "Gamer"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": false,
+      "registration_accept": true,
+      "policy": "registry text utility accepts terminated last line; network uses complete empty line"
+    },
+    {
+      "name": "missing_colon",
+      "group": "boundary",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace Gamer\r\n\r\n",
+      "reference": {
+        "error": 11,
+        "status": 200,
+        "headers": []
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "colon required"
+    },
+    {
+      "name": "empty_key",
+      "group": "boundary",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\n: Gamer\r\n\r\n",
+      "reference": {
+        "error": 11,
+        "status": 200,
+        "headers": []
+      },
+      "control_accept": false,
+      "registration_accept": false,
+      "policy": "nonempty token required"
+    },
+    {
+      "name": "empty_value",
+      "group": "ows",
+      "input": "HTTP/1.1 200 OK\r\nRP-Nonce: AAECAwQFBgcICQoLDA0ODw==\r\nRP-Version: 1.0\r\nX-Trace: \t\r\n\r\n",
+      "reference": {
+        "error": 0,
+        "status": 200,
+        "headers": [
+          [
+            "X-Trace",
+            "\t"
+          ],
+          [
+            "RP-Version",
+            "1.0"
+          ],
+          [
+            "RP-Nonce",
+            "AAECAwQFBgcICQoLDA0ODw=="
+          ]
+        ]
+      },
+      "control_accept": true,
+      "registration_accept": true,
+      "policy": "HTTP permits empty field value; reference may reject"
+    }
+  ]
+}

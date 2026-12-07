@@ -20,6 +20,8 @@ pub(crate) fn seeded_state() -> RepoState {
             labels: vec!["home".to_string(), "primary".to_string()],
             registered_at: Some(now.clone()),
             registration_record: Some(app_core::HostRegistrationRecord {
+                target: None,
+                credential_ref: None,
                 rp_regist_key: "00112233445566778899aabbccddeeff".to_string(),
                 rp_key: "ffeeddccbbaa99887766554433221100".to_string(),
                 rp_key_type: 5,
@@ -32,6 +34,7 @@ pub(crate) fn seeded_state() -> RepoState {
                 ap_name: None,
             }),
             discovery: Some(app_core::HostDiscoveryObservation {
+                protocol_data: app_core::HostDiscoveryProtocolData::default(),
                 source: "seed".to_string(),
                 protocol: Some("seed".to_string()),
                 confidence: 100,
@@ -58,6 +61,7 @@ pub(crate) fn seeded_state() -> RepoState {
             registered_at: None,
             registration_record: None,
             discovery: Some(app_core::HostDiscoveryObservation {
+                protocol_data: app_core::HostDiscoveryProtocolData::default(),
                 source: "seed".to_string(),
                 protocol: Some("seed".to_string()),
                 confidence: 100,
@@ -87,12 +91,15 @@ pub(crate) fn seeded_state() -> RepoState {
         },
     ];
     let discovery_status = app_core::HostDiscoveryStatus {
+        generation: 0,
         running: true,
         last_scan_at: Some(Utc::now().to_rfc3339()),
     };
 
     RepoState {
+        manual_sequence: 0,
         hosts,
+        preferences: Default::default(),
         discovery_status,
     }
 }

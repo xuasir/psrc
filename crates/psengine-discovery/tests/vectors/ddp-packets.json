@@ -1,0 +1,38 @@
+{
+  "source": {
+    "reference": "example / chiaki-ng",
+    "commit": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "method": "Called the reference packet formatter; included its terminating NUL, matching the reference UDP send length.",
+    "generated_on": "2026-12-04"
+  },
+  "cases": [
+    {
+      "name": "ps4-search",
+      "protocol": "ps4",
+      "command": "search",
+      "credential_hex": "0",
+      "hex": "53524348202a20485454502f312e310a6465766963652d646973636f766572792d70726f746f636f6c2d76657273696f6e3a30303032303032300a00"
+    },
+    {
+      "name": "ps5-search",
+      "protocol": "ps5",
+      "command": "search",
+      "credential_hex": "0",
+      "hex": "53524348202a20485454502f312e310a6465766963652d646973636f766572792d70726f746f636f6c2d76657273696f6e3a30303033303031300a00"
+    },
+    {
+      "name": "ps4-wake",
+      "protocol": "ps4",
+      "command": "wake",
+      "credential_hex": "123456789abcdef",
+      "hex": "57414b455550202a20485454502f312e310a636c69656e742d747970653a76720a617574682d747970653a520a6d6f64656c3a770a6170702d747970653a720a757365722d63726564656e7469616c3a38313938353532393231363438363839350a6465766963652d646973636f766572792d70726f746f636f6c2d76657273696f6e3a30303032303032300a00"
+    },
+    {
+      "name": "ps5-wake-max",
+      "protocol": "ps5",
+      "command": "wake",
+      "credential_hex": "ffffffffffffffff",
+      "hex": "57414b455550202a20485454502f312e310a636c69656e742d747970653a76720a617574682d747970653a520a6d6f64656c3a770a6170702d747970653a720a757365722d63726564656e7469616c3a31383434363734343037333730393535313631350a6465766963652d646973636f766572792d70726f746f636f6c2d76657273696f6e3a30303033303031300a00"
+    }
+  ]
+}

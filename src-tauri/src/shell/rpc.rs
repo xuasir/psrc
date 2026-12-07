@@ -53,6 +53,11 @@ pub async fn rpc_invoke(payload: RpcInvokePayload, app_handle: tauri::AppHandle)
     let method = payload.method.clone();
 
     let result = match payload.namespace.as_str() {
+        "controllers" => mods::controllers::handle_rpc(&payload.method, payload.params, app_handle).await,
+        "account" => {
+            mods::account::rpc::handle_rpc(payload.method.as_str(), payload.params, app_handle)
+                .await
+        }
         "app" => {
             mods::app_state::rpc::handle_rpc(payload.method.as_str(), payload.params, app_handle)
                 .await
@@ -75,15 +80,33 @@ pub async fn rpc_invoke(payload: RpcInvokePayload, app_handle: tauri::AppHandle)
     };
 
     let duration_ms = start.elapsed().as_millis();
+    super::runtime_logs::record(
+        "rpc.result",
+        "rpc",
+        serde_json::json!({
+            "namespace":namespace, "method":method,
+            "result":result.as_ref().map(|_| "ok").unwrap_or_else(|error| error.code()),
+            "fault":result.as_ref().err().map(super::runtime_logs::failure_summary),
+            "durationMs":duration_ms as u64,
+        }),
+    );
+    super::diagnostics::record(
+        format!("{namespace}.{method}"),
+        result
+            .as_ref()
+            .map(|_| "ok")
+            .unwrap_or_else(|error| error.code())
+            .into(),
+        duration_ms as u64,
+    );
     match result {
         Ok(data) => RpcEnvelope::success(data),
         Err(error) => {
             log::error!(
-                "[RPC][OUT] {}.{} err code={} message={} duration={}ms",
+                "[RPC][OUT] {}.{} err code={} duration={}ms",
                 namespace,
                 method,
                 error.code(),
-                error,
                 duration_ms
             );
             RpcEnvelope::fail(error)

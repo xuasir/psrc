@@ -1,5 +1,8 @@
 mod adapter;
+mod credentials;
+pub mod remote;
 mod service;
+pub use credentials::{CredentialBackedRegistrationSink, RegistrationCredentialStore};
 
 pub use adapter::{
     HostValidatingSessionAdapter, NoopRegistrationRecordSink, RegistrationRecordSink,
@@ -15,6 +18,18 @@ pub enum SessionError {
     HostNotFound(String),
     #[error("Invalid operation: {0}")]
     InvalidOperation(String),
+    #[error("主机准备需要完成：{0:?}")]
+    PreparationRequired(Vec<psengine_registry::HostPreparationRequirement>),
+    #[error("配对已取消")]
+    RegistrationCancelled,
+    #[error("配对超时")]
+    RegistrationTimeout,
+    #[error("配对网络失败：{0}")]
+    RegistrationNetwork(String),
+    #[error("配对响应无效：{0}")]
+    RegistrationInvalidResponse(String),
+    #[error("配对保存失败：{0}")]
+    RegistrationStorage(String),
     #[error(
         "Registration rejected by host (status={status_code}, reason={application_reason:?}): {message}"
     )]
@@ -34,6 +49,5 @@ pub enum ControlSignalInput {
     Disconnected { reason: Option<String> },
 }
 
-#[cfg(test)]
 #[cfg(test)]
 mod tests;

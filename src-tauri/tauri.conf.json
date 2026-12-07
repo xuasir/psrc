@@ -13,8 +13,10 @@
     "windows": [
       {
         "title": "psrc",
-        "width": 960,
-        "height": 640
+        "width": 1160,
+        "height": 780,
+        "minWidth": 760,
+        "minHeight": 580
       }
     ],
     "security": {
@@ -22,7 +24,16 @@
     }
   },
   "bundle": {
-    "active": false,
-    "icon": []
+    "active": true,
+    "resources": { "../crates/app-input/src/dualsense/DSZ-LICENSE": "licenses/DSZ-LICENSE", "../crates/app-input/src/dualsense/OPUS-LICENSE": "licenses/OPUS-LICENSE", "../native/speexdsp/SPEEXDSP-LICENSE": "licenses/SPEEXDSP-LICENSE" },
+    "targets": ["app", "dmg"],
+    "macOS": { "minimumSystemVersion": "13.0", "infoPlist": "Info.plist" },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
   }
 }

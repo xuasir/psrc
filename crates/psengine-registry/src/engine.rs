@@ -1,3 +1,4 @@
+mod finalize;
 use crate::{
     build_lan_prepare, build_lan_prepare_with_provider, parse_lan_response_artifact,
     parse_response_envelope_from_header_text, DefaultSimulatedRegistrationTransport,
@@ -67,39 +68,60 @@ enum EngineStage {
     Prepared,
     PinSubmitted,
     CredentialsSubmitted,
+    Exchanging,
 }
 
 #[derive(Debug, Clone)]
 struct ActiveContext {
+    pairing_account_id: Option<String>,
     plan_id: String,
     host_id: String,
     host_address: String,
     platform: app_core::HostPlatform,
     prepared: crate::LanPreparedRequest,
-    credentials_payload: Option<String>,
+    draft: crate::RegistrationRequestDraft,
+    pin: Option<crate::PairingPin>,
+    cancellation: app_core::CancellationToken,
 }
 
 #[derive(Debug, Clone)]
 struct EngineState {
     stage: EngineStage,
     context: Option<ActiveContext>,
+    generation: u64,
+    cancellation: Option<app_core::CancellationToken>,
 }
 
 pub struct StatefulRegistrationEngine {
     state: Mutex<EngineState>,
+    clock: app_core::ClockRef,
     crypto_provider: Box<dyn RegistrationCryptoProvider>,
     transport_provider: Box<dyn RegistrationTransport>,
 }
 
 impl StatefulRegistrationEngine {
+    pub fn with_clock(mut self, clock: app_core::ClockRef) -> Self {
+        self.clock = clock;
+        self
+    }
+
     pub fn new() -> Self {
+        Self::new_with_dependencies(
+            Box::new(crate::RpRegistrationCryptoProvider::default()),
+            Box::new(crate::TcpLanRegistrationTransport::default()),
+        )
+    }
+
+    pub fn simulated() -> Self {
         Self::new_with_dependencies(
             Box::new(PlaceholderRegistrationCryptoProvider),
             Box::new(DefaultSimulatedRegistrationTransport),
         )
     }
 
-    pub fn new_with_crypto_provider(crypto_provider: Box<dyn RegistrationCryptoProvider>) -> Self {
+    pub fn simulated_with_crypto_provider(
+        crypto_provider: Box<dyn RegistrationCryptoProvider>,
+    ) -> Self {
         Self::new_with_dependencies(
             crypto_provider,
             Box::new(DefaultSimulatedRegistrationTransport),
@@ -114,7 +136,10 @@ impl StatefulRegistrationEngine {
             state: Mutex::new(EngineState {
                 stage: EngineStage::Idle,
                 context: None,
+                generation: 0,
+                cancellation: None,
             }),
+            clock: app_core::system_clock(),
             crypto_provider,
             transport_provider,
         }
@@ -130,6 +155,7 @@ impl StatefulRegistrationEngine {
     }
 
     fn build_progress_snapshot(
+        &self,
         phase: app_core::RegistrationPhase,
         host_id: Option<String>,
         message: impl Into<String>,
@@ -137,7 +163,7 @@ impl StatefulRegistrationEngine {
         app_core::RegistrationSnapshot {
             phase,
             host_id,
-            updated_at: Utc::now().to_rfc3339(),
+            updated_at: self.clock.now_rfc3339(),
             message: Some(message.into()),
         }
     }
@@ -162,30 +188,43 @@ impl RegistrationEngine for StatefulRegistrationEngine {
         &self,
         command: RegistrationCommand,
     ) -> Result<RegistrationExecutionResult, RegistrationProtocolError> {
+        if matches!(command, RegistrationCommand::Finalize) {
+            return self.finalize_active();
+        }
         let mut state = self
             .state
             .lock()
             .map_err(|_| RegistrationProtocolError::Unavailable)?;
         match command {
             RegistrationCommand::Prepare { draft } => {
+                if state.stage != EngineStage::Idle {
+                    return Err(RegistrationProtocolError::InvalidPhase(
+                        "当前配对结束后可准备新操作".into(),
+                    ));
+                }
                 Self::ensure_non_empty(&draft.host_id, "host id")?;
                 Self::ensure_non_empty(&draft.address, "host address")?;
-                let now = Utc::now().to_rfc3339();
-                let plan_id = format!("reg-plan-{}", now);
-                let prepared = build_lan_prepare_with_provider(
-                    &draft,
-                    &plan_id,
-                    self.crypto_provider.as_ref(),
-                )?;
+                let now = self.clock.now_rfc3339();
+                let generation = state
+                    .generation
+                    .checked_add(1)
+                    .ok_or(RegistrationProtocolError::Unavailable)?;
+                let plan_id = format!("reg-plan-{generation}-{now}");
+                let prepared = build_lan_prepare(&draft, &plan_id)?;
+                state.generation = generation;
                 state.stage = EngineStage::Prepared;
                 state.context = Some(ActiveContext {
+                    pairing_account_id: None,
                     plan_id: plan_id.clone(),
                     host_id: draft.host_id.clone(),
                     host_address: draft.address.clone(),
                     platform: draft.platform.clone(),
                     prepared: prepared.clone(),
-                    credentials_payload: None,
+                    draft: draft.clone(),
+                    pin: None,
+                    cancellation: app_core::CancellationToken::default(),
                 });
+                state.cancellation = state.context.as_ref().map(|c| c.cancellation.clone());
                 Ok(RegistrationExecutionResult::Prepared(
                     RegistrationPreparedPlan {
                         plan_id,
@@ -204,11 +243,14 @@ impl RegistrationEngine for StatefulRegistrationEngine {
                         "SubmitPin requires Prepared stage".to_string(),
                     ));
                 }
-                Self::ensure_non_empty(&pin, "pin")?;
-                let context = Self::current_context(&state)?;
+                let pin = zeroize::Zeroizing::new(pin);
+                let pin = crate::PairingPin::parse(&pin)?;
+                let mut context = Self::current_context(&state)?;
+                context.pin = Some(pin);
+                state.context = Some(context.clone());
                 state.stage = EngineStage::PinSubmitted;
                 Ok(RegistrationExecutionResult::Progressed(
-                    Self::build_progress_snapshot(
+                    self.build_progress_snapshot(
                         app_core::RegistrationPhase::SubmittingCredentials,
                         Some(context.host_id),
                         format!(
@@ -224,13 +266,43 @@ impl RegistrationEngine for StatefulRegistrationEngine {
                         "SubmitCredentials requires PinSubmitted stage".to_string(),
                     ));
                 }
+                let payload = zeroize::Zeroizing::new(payload);
                 Self::ensure_non_empty(&payload, "credentials payload")?;
                 let mut context = Self::current_context(&state)?;
-                context.credentials_payload = Some(payload);
+                // LAN 凭据入口消费真实账号值；选择旧版 Online ID 时沿用同一请求链。
+                if context.draft.account_kind == crate::RegistrationAccountKind::OnlineId {
+                    context.draft.psn_account_id = None;
+                    context.draft.psn_online_id =
+                        Some(crate::OnlineId::parse(&payload)?.as_str().into());
+                } else {
+                    context.draft.psn_online_id = None;
+                    context.draft.psn_account_id =
+                        Some(crate::AccountId::parse(&payload)?.to_base64());
+                }
+                let pin = context.pin.as_ref().ok_or_else(|| {
+                    RegistrationProtocolError::InvalidPhase("需要先提交配对 PIN".into())
+                })?;
+                context.prepared = build_lan_prepare_with_provider(
+                    &context.draft,
+                    &context.plan_id,
+                    pin,
+                    self.crypto_provider.as_ref(),
+                )?;
+                use zeroize::Zeroize;
+                context.pairing_account_id = context.draft.psn_account_id.clone();
+                context.prepared.inner_header.zeroize();
+                context.prepared.payload_bytes.zeroize();
+                if let Some(mut value) = context.draft.psn_account_id.take() {
+                    value.zeroize();
+                }
+                if let Some(mut value) = context.draft.psn_online_id.take() {
+                    value.zeroize();
+                }
+                context.pin = None;
                 state.context = Some(context.clone());
                 state.stage = EngineStage::CredentialsSubmitted;
                 Ok(RegistrationExecutionResult::Progressed(
-                    Self::build_progress_snapshot(
+                    self.build_progress_snapshot(
                         app_core::RegistrationPhase::Finalizing,
                         Some(context.host_id),
                         format!(
@@ -240,72 +312,19 @@ impl RegistrationEngine for StatefulRegistrationEngine {
                     ),
                 ))
             }
-            RegistrationCommand::Finalize => {
-                if state.stage != EngineStage::CredentialsSubmitted {
-                    return Err(RegistrationProtocolError::InvalidPhase(
-                        "Finalize requires CredentialsSubmitted stage".to_string(),
-                    ));
-                }
-                let context = Self::current_context(&state)?;
-                let credentials_payload = context.credentials_payload.clone().ok_or_else(|| {
-                    RegistrationProtocolError::InvalidPhase(
-                        "Finalize requires submitted credentials payload".to_string(),
-                    )
-                })?;
-                let transport_response =
-                    self.transport_provider
-                        .exchange(&RegistrationTransportRequest {
-                            plan_id: context.plan_id.clone(),
-                            host_id: context.host_id.clone(),
-                            host_address: context.host_address.clone(),
-                            request_path: context.prepared.request_path.clone(),
-                            request_header: context.prepared.request_header.clone(),
-                            encrypted_request_payload_bytes: context
-                                .prepared
-                                .encrypted_payload_bytes
-                                .clone(),
-                            credentials_payload,
-                            platform_metadata: context.prepared.platform_metadata.clone(),
-                        })?;
-                if transport_response.status_code < 200 || transport_response.status_code >= 300 {
-                    let application_reason = transport_response
-                        .response_headers
-                        .iter()
-                        .find(|header| header.key.eq_ignore_ascii_case("RP-Application-Reason"))
-                        .map(|header| header.value.clone());
-                    return Err(RegistrationProtocolError::TransportRejected {
-                        status_code: transport_response.status_code,
-                        application_reason,
-                        message: "registration transport returned unexpected status".to_string(),
-                    });
-                }
-                let decrypted = self
-                    .crypto_provider
-                    .decrypt_finalize(&LanFinalizeCryptoInput {
-                        plan_id: context.plan_id.clone(),
-                        request_path: context.prepared.request_path.clone(),
-                        encrypted_payload_bytes: transport_response
-                            .encrypted_response_payload_bytes,
-                        expected_counter: transport_response.response_counter,
-                    })?;
-                let decrypted_header_text = String::from_utf8(decrypted.decrypted_payload_bytes)
-                    .map_err(|_| {
-                        RegistrationProtocolError::InvalidInput(
-                            "decrypted finalize payload is not valid utf-8".to_string(),
-                        )
-                    })?;
-                let envelope = parse_response_envelope_from_header_text(&decrypted_header_text)?;
-                let artifact =
-                    parse_lan_response_artifact(&context.host_id, context.platform, &envelope)?;
-                state.stage = EngineStage::Idle;
-                state.context = None;
-                Ok(RegistrationExecutionResult::Completed(artifact))
-            }
+            RegistrationCommand::Finalize => unreachable!("finalize handled before locking"),
             RegistrationCommand::Cancel => {
+                if let Some(cancellation) = state.cancellation.take() {
+                    cancellation.cancel();
+                }
+                if let Some(context) = &state.context {
+                    context.cancellation.cancel();
+                    self.crypto_provider.discard_context(&context.plan_id);
+                }
                 state.stage = EngineStage::Idle;
                 state.context = None;
                 Ok(RegistrationExecutionResult::Cancelled(
-                    Self::build_progress_snapshot(
+                    self.build_progress_snapshot(
                         app_core::RegistrationPhase::Cancelled,
                         None,
                         "Registration cancelled",
@@ -313,5 +332,13 @@ impl RegistrationEngine for StatefulRegistrationEngine {
                 ))
             }
         }
+    }
+    fn request_cancel(&self) {
+        if let Some(cancellation) = self.cancellation_token() {
+            cancellation.cancel();
+        }
+    }
+    fn cancellation_token(&self) -> Option<app_core::CancellationToken> {
+        self.state.lock().ok().and_then(|s| s.cancellation.clone())
     }
 }

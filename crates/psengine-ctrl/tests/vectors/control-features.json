@@ -1,0 +1,121 @@
+{
+  "source": {
+    "repository": "example",
+    "revision": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "method": "Reference ctrl functions executed with socketpair; outgoing frames decrypted through reference rpcrypt; queue entries and display/keyboard callbacks observed. Mutex/notification/time/RUDP stubs isolate single-threaded LAN behavior."
+  },
+  "outgoing": [
+    {
+      "name": "dualsense",
+      "kind": 19,
+      "payloadHex": "004000"
+    },
+    {
+      "name": "controller",
+      "kind": 17,
+      "payloadHex": "a0ab51bdd17e0000ffffffffff000000"
+    },
+    {
+      "name": "keyboard",
+      "kind": 13,
+      "payloadHex": "00000001000005ae0000000000000000"
+    },
+    {
+      "name": "keyboardToggle",
+      "kind": 32,
+      "payloadHex": "01"
+    },
+    {
+      "name": "mic1",
+      "kind": 54,
+      "payloadHex": "00010159"
+    },
+    {
+      "name": "mic2",
+      "kind": 54,
+      "payloadHex": "00010159"
+    },
+    {
+      "name": "display",
+      "kind": 2320,
+      "payloadHex": "00000000"
+    },
+    {
+      "name": "home",
+      "kind": 20,
+      "payloadHex": "00ff0000000000000000000000000000"
+    },
+    {
+      "name": "micConnect",
+      "kind": 48,
+      "payloadHex": "0000"
+    },
+    {
+      "name": "micMuted",
+      "kind": 54,
+      "payloadHex": "00010059"
+    },
+    {
+      "name": "micUnmuted",
+      "kind": 54,
+      "payloadHex": "00010159"
+    },
+    {
+      "name": "standby",
+      "kind": 80,
+      "payloadHex": ""
+    },
+    {
+      "name": "emptyText",
+      "kind": 35,
+      "payloadHex": "000000010000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "unicodeText",
+      "kind": 35,
+      "payloadHex": "000000020000000a0000000000000000000000000000000000000000000000000000000ae4bda0e5a5bd20505335"
+    },
+    {
+      "name": "accept",
+      "kind": 37,
+      "payloadHex": "00000000"
+    },
+    {
+      "name": "reject",
+      "kind": 37,
+      "payloadHex": "00000001"
+    }
+  ],
+  "incoming": {
+    "displayInputs": [
+      "01",
+      "0000",
+      "00",
+      "01ff",
+      "00"
+    ],
+    "displayEvents": [
+      true,
+      false
+    ],
+    "keyboardInputs": {
+      "open": "000000000000000000000000000000000000000000000000000000000000000ae4bda0e5a5bd20505335",
+      "change": "00000002000000000000000a00000000000000000000000000000000000000000000000000000000e4bda0e5a5bd20505335",
+      "close": ""
+    },
+    "keyboardEvents": [
+      {
+        "keyboardEvent": 5,
+        "textHex": "e4bda0e5a5bd20505335"
+      },
+      {
+        "keyboardEvent": 6,
+        "textHex": "e4bda0e5a5bd20505335"
+      },
+      {
+        "keyboardEvent": 7,
+        "textHex": ""
+      }
+    ]
+  }
+}

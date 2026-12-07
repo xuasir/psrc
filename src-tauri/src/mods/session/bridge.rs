@@ -4,7 +4,11 @@ use crate::mods::session::{
 use std::time::Duration;
 
 pub trait SessionTransportBridge: Send + Sync {
-    fn start(&self, session_provider: SessionProviderRef, sender: SessionTransportEventSender);
+    fn start(
+        &self,
+        session_provider: SessionProviderRef,
+        sender: SessionTransportEventSender,
+    ) -> Option<app_core::BackgroundTask>;
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -54,24 +58,32 @@ impl StubSessionTransportBridge {
 }
 
 impl SessionTransportBridge for StubSessionTransportBridge {
-    fn start(&self, session_provider: SessionProviderRef, sender: SessionTransportEventSender) {
+    fn start(
+        &self,
+        session_provider: SessionProviderRef,
+        sender: SessionTransportEventSender,
+    ) -> Option<app_core::BackgroundTask> {
         if !self.enabled {
-            return;
+            return None;
         }
         let interval = self.interval;
         let mut last_sent_interrupted_host: Option<String> = None;
-        std::thread::spawn(move || loop {
-            let snapshot = session_provider.get_snapshot();
-            if let Err(error) = Self::tick_once_with_snapshot(
-                true,
-                snapshot,
-                &sender,
-                &mut last_sent_interrupted_host,
-            ) {
-                log::warn!("stub session transport bridge tick failed: {}", error);
+        Some(app_core::BackgroundTask::spawn(move |cancellation| {
+            while !cancellation.is_cancelled() {
+                let snapshot = session_provider.get_snapshot();
+                if let Err(error) = Self::tick_once_with_snapshot(
+                    true,
+                    snapshot,
+                    &sender,
+                    &mut last_sent_interrupted_host,
+                ) {
+                    log::warn!("stub session transport bridge tick failed: {}", error);
+                }
+                if cancellation.wait_cancelled(interval) {
+                    break;
+                }
             }
-            std::thread::sleep(interval);
-        });
+        }))
     }
 }
 
@@ -82,6 +94,7 @@ mod tests {
 
     fn snapshot(active_host_id: Option<&str>, interrupted: bool) -> app_core::SessionSnapshot {
         app_core::SessionSnapshot {
+            control_ready: false,
             phase: app_core::SessionPhase::Error,
             active_host_id: active_host_id.map(str::to_string),
             pending_host_id: None,

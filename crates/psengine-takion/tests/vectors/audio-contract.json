@@ -1,0 +1,157 @@
+{
+  "source": {
+    "repository": "example",
+    "commit": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "date": "2026-12-04",
+    "method": "temporary native clang harness; original bitstream/audio/audiosender public functions executed; log/mutex/network stubbed for deterministic capture",
+    "tests": "nonfirst slice derived from original fixtures; microphone length/format observations"
+  },
+  "microphone": [
+    {
+      "ps5": false,
+      "size": 0,
+      "reference": {
+        "error": 0,
+        "unit_size": 40,
+        "sends": 0,
+        "output": ""
+      }
+    },
+    {
+      "ps5": false,
+      "size": 3,
+      "reference": {
+        "error": 0,
+        "unit_size": 40,
+        "sends": 0,
+        "output": ""
+      }
+    },
+    {
+      "ps5": false,
+      "size": 39,
+      "reference": {
+        "error": 0,
+        "unit_size": 40,
+        "sends": 0,
+        "output": ""
+      }
+    },
+    {
+      "ps5": false,
+      "size": 40,
+      "reference": {
+        "error": 0,
+        "unit_size": 40,
+        "sends": 1,
+        "output": "030000000100022821050000000000000000005a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+      }
+    },
+    {
+      "ps5": false,
+      "size": 41,
+      "reference": {
+        "error": 0,
+        "unit_size": 40,
+        "sends": 0,
+        "output": ""
+      }
+    },
+    {
+      "ps5": true,
+      "size": 0,
+      "reference": {
+        "error": 0,
+        "unit_size": 40,
+        "sends": 0,
+        "output": ""
+      }
+    },
+    {
+      "ps5": true,
+      "size": 3,
+      "reference": {
+        "error": 0,
+        "unit_size": 40,
+        "sends": 0,
+        "output": ""
+      }
+    },
+    {
+      "ps5": true,
+      "size": 39,
+      "reference": {
+        "error": 0,
+        "unit_size": 40,
+        "sends": 0,
+        "output": ""
+      }
+    },
+    {
+      "ps5": true,
+      "size": 40,
+      "reference": {
+        "error": 0,
+        "unit_size": 40,
+        "sends": 1,
+        "output": "03000000010002282105000000000000000000005a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+      }
+    },
+    {
+      "ps5": true,
+      "size": 41,
+      "reference": {
+        "error": 0,
+        "unit_size": 40,
+        "sends": 0,
+        "output": ""
+      }
+    }
+  ],
+  "headers": [
+    {
+      "input": "02100000bb80000001e000000001",
+      "reference": {
+        "channels": 2,
+        "bits": 16,
+        "rate": 48000,
+        "samples": 480,
+        "layout": 1,
+        "output": "10020000bb80000001e000000001"
+      }
+    },
+    {
+      "input": "04100000bb800000000a00000001",
+      "reference": {
+        "channels": 4,
+        "bits": 16,
+        "rate": 48000,
+        "samples": 10,
+        "layout": 1,
+        "output": "10040000bb800000000a00000001"
+      }
+    },
+    {
+      "input": "01100000bb80000001e000000001",
+      "reference": {
+        "channels": 1,
+        "bits": 16,
+        "rate": 48000,
+        "samples": 480,
+        "layout": 1,
+        "output": "10010000bb80000001e000000001"
+      }
+    },
+    {
+      "input": "08200002ee0000004b0000000001",
+      "reference": {
+        "channels": 8,
+        "bits": 32,
+        "rate": 192000,
+        "samples": 19200,
+        "layout": 1,
+        "output": "20080002ee0000004b0000000001"
+      }
+    }
+  ]
+}

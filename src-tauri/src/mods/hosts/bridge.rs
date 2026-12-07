@@ -1,10 +1,9 @@
 use crate::mods::hosts::{HostDiscoveryEvent, HostDiscoveryEventSender};
-use chrono::Utc;
 use std::sync::Arc;
 use std::time::Duration;
 
 pub trait HostDiscoveryBridge: Send + Sync {
-    fn start(&self, sender: HostDiscoveryEventSender);
+    fn start(&self, sender: HostDiscoveryEventSender) -> Option<app_core::BackgroundTask>;
 }
 
 #[derive(Clone)]
@@ -28,69 +27,78 @@ impl PollingHostDiscoveryBridge {
     }
 }
 
-impl HostDiscoveryBridge for PollingHostDiscoveryBridge {
-    fn start(&self, sender: HostDiscoveryEventSender) {
+impl PollingHostDiscoveryBridge {
+    pub fn start_generation(
+        &self,
+        sender: HostDiscoveryEventSender,
+        generation: u64,
+    ) -> Option<app_core::BackgroundTask> {
         if !self.enabled {
-            return;
+            return None;
         }
-        let interval = self.interval;
-        let scanner = self.scanner.clone();
-        std::thread::spawn(move || {
-            let mut tick: u64 = 0;
-            loop {
-                let scanned_at = Utc::now().to_rfc3339();
-                let hosts = match scanner.scan(tick) {
-                    Ok(hosts) => hosts,
-                    Err(error) => {
-                        log::warn!("polling host discovery scan failed: {}", error);
-                        std::thread::sleep(interval);
-                        tick = tick.saturating_add(1);
-                        continue;
+        Some(psengine_discovery::spawn_discovery_poller(
+            self.scanner.clone(),
+            generation,
+            self.interval,
+            app_core::system_clock(),
+            move |result| match result {
+                Ok(snapshot) => {
+                    let event = HostDiscoveryEvent::Snapshot {
+                        generation: snapshot.generation,
+                        hosts: snapshot.hosts,
+                        scanned_at: Some(snapshot.scanned_at),
+                    };
+                    if let Err(error) = sender.send(event) {
+                        log::warn!("host discovery delivery failed: {}", error);
                     }
-                };
-                let event = HostDiscoveryEvent::Snapshot {
-                    hosts,
-                    scanned_at: Some(scanned_at),
-                };
-                if let Err(error) = sender.send(event) {
-                    log::warn!("polling host discovery bridge send failed: {}", error);
-                    break;
                 }
-                tick = tick.saturating_add(1);
-                std::thread::sleep(interval);
-            }
-        });
+                Err(error) => {
+                    log::warn!("host discovery scan failed: {}", error);
+                    let _ = sender.send(HostDiscoveryEvent::Failed {
+                        generation,
+                        message: format!("局域网发现失败：{error}"),
+                    });
+                }
+            },
+        ))
+    }
+}
+
+impl HostDiscoveryBridge for PollingHostDiscoveryBridge {
+    fn start(&self, sender: HostDiscoveryEventSender) -> Option<app_core::BackgroundTask> {
+        self.start_generation(sender, 0)
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiscoveryScannerKind {
+    #[cfg(test)]
     Stub,
     Lan,
+    Invalid,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct StubHostDiscoveryBridge {
+pub struct ConfiguredHostDiscoveryBridge {
     pub enabled: bool,
     pub interval: Duration,
     pub scanner_kind: DiscoveryScannerKind,
 }
 
-impl StubHostDiscoveryBridge {
+impl ConfiguredHostDiscoveryBridge {
     pub fn from_env() -> Self {
         let enabled = std::env::var("PSRC_DISCOVERY_BRIDGE")
             .ok()
-            .or_else(|| std::env::var("PSRC_STUB_DISCOVERY_BRIDGE").ok())
             .map(|value| matches!(value.as_str(), "1" | "true" | "TRUE" | "on" | "ON"))
-            .unwrap_or(false);
+            .unwrap_or(true);
         let scanner_kind = match std::env::var("PSRC_DISCOVERY_SCANNER")
             .ok()
-            .unwrap_or_else(|| "stub".to_string())
+            .unwrap_or_else(|| "lan".to_string())
             .to_ascii_lowercase()
             .as_str()
         {
             "lan" => DiscoveryScannerKind::Lan,
-            _ => DiscoveryScannerKind::Stub,
+            _ => DiscoveryScannerKind::Invalid,
         };
         Self {
             enabled,
@@ -100,26 +108,51 @@ impl StubHostDiscoveryBridge {
     }
 }
 
-impl HostDiscoveryBridge for StubHostDiscoveryBridge {
-    fn start(&self, sender: HostDiscoveryEventSender) {
+impl ConfiguredHostDiscoveryBridge {
+    pub fn polling_bridge(
+        &self,
+    ) -> Result<PollingHostDiscoveryBridge, psengine_discovery::HostDiscoveryError> {
         let scanner: Arc<dyn psengine_discovery::HostDiscoveryScanner> = match self.scanner_kind {
+            #[cfg(test)]
             DiscoveryScannerKind::Stub => {
                 Arc::new(psengine_discovery::StubAlternatingHostDiscoveryScanner)
             }
             DiscoveryScannerKind::Lan => {
-                Arc::new(psengine_discovery::LanBroadcastHostDiscoveryScanner::from_env())
+                Arc::new(psengine_discovery::LanBroadcastHostDiscoveryScanner::new(
+                    super::discovery_config::lan_discovery_config_from_env()?,
+                )?)
+            }
+            DiscoveryScannerKind::Invalid => {
+                return Err(psengine_discovery::HostDiscoveryError::InvalidConfig(
+                    "PSRC_DISCOVERY_SCANNER 仅支持 lan".into(),
+                ))
             }
         };
-        let bridge = PollingHostDiscoveryBridge::with_scanner(self.enabled, self.interval, scanner);
-        bridge.start(sender);
+        Ok(PollingHostDiscoveryBridge::with_scanner(
+            self.enabled,
+            self.interval,
+            scanner,
+        ))
+    }
+}
+
+impl HostDiscoveryBridge for ConfiguredHostDiscoveryBridge {
+    fn start(&self, sender: HostDiscoveryEventSender) -> Option<app_core::BackgroundTask> {
+        match self.polling_bridge() {
+            Ok(bridge) => bridge.start(sender),
+            Err(error) => {
+                log::warn!("host discovery configuration failed: {}", error);
+                None
+            }
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        DiscoveryScannerKind, HostDiscoveryBridge, PollingHostDiscoveryBridge,
-        StubHostDiscoveryBridge,
+        ConfiguredHostDiscoveryBridge, DiscoveryScannerKind, HostDiscoveryBridge,
+        PollingHostDiscoveryBridge,
     };
     use crate::mods::hosts::{
         create_host_discovery_event_bus, HostDiscoveryEvent, HostDiscoveryEventSource,
@@ -154,12 +187,12 @@ mod tests {
     #[test]
     fn start_should_not_send_when_disabled() {
         let (mut source, sender) = create_host_discovery_event_bus();
-        let bridge = StubHostDiscoveryBridge {
+        let bridge = ConfiguredHostDiscoveryBridge {
             enabled: false,
             interval: std::time::Duration::from_millis(1),
             scanner_kind: DiscoveryScannerKind::Stub,
         };
-        bridge.start(sender.clone());
+        let _task = bridge.start(sender.clone());
         let event = source.poll_event().expect("poll should pass");
         assert!(event.is_none());
     }
@@ -172,7 +205,7 @@ mod tests {
             std::time::Duration::from_millis(1),
             Arc::new(psengine_discovery::StubAlternatingHostDiscoveryScanner),
         );
-        bridge.start(sender.clone());
+        let _task = bridge.start(sender.clone());
         let event = source.poll_event().expect("poll should pass");
         assert!(event.is_none());
     }
@@ -185,7 +218,7 @@ mod tests {
             std::time::Duration::from_millis(1),
             Arc::new(FailingScanner),
         );
-        bridge.start(sender.clone());
+        let _task = bridge.start(sender.clone());
         std::thread::sleep(std::time::Duration::from_millis(5));
         let event = source.poll_event().expect("poll should pass");
         assert!(event.is_none());
@@ -199,7 +232,7 @@ mod tests {
             std::time::Duration::from_millis(1),
             Arc::new(psengine_discovery::StubAlternatingHostDiscoveryScanner),
         );
-        bridge.start(sender.clone());
+        let _task = bridge.start(sender.clone());
         std::thread::sleep(std::time::Duration::from_millis(5));
         let event = source.poll_event().expect("poll should pass");
         assert!(matches!(

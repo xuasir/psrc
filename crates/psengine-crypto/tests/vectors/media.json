@@ -1,0 +1,558 @@
+{
+  "source": {
+    "revision": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "method": "Fixed key inputs passed to reference ECDH public APIs; gkcrypt key/IV initializer and public encryption/GMAC/position APIs executed without stream cache. Single-threaded mutex/condition/log stubs isolate cryptographic behavior."
+  },
+  "ecdh": [
+    {
+      "type": "ecdh",
+      "private": "0000000000000000000000000000000000000000000000000000000000000001",
+      "peerPrivate": "0000000000000000000000000000000000000000000000000000000000000002",
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "public": "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+      "authentication": "e1c1e3eaffde70dc7220d6fc5cfb920bbbb62df1d5ebc6a10b51f72968b22d2e",
+      "peerPublic": "04c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee51ae168fea63dc339a3c58419466ceaeef7f632653266d0e1236431a950cfe52a",
+      "peerAuthentication": "7e637f9ac63231804ea012c20b754095adc4f480cc53844d80a50f3a0527fadd",
+      "shared": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
+    },
+    {
+      "type": "ecdh",
+      "private": "0000000000000000000000000000000000000000000000000000000000000002",
+      "peerPrivate": "0000000000000000000000000000000000000000000000000000000000000001",
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "public": "04c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee51ae168fea63dc339a3c58419466ceaeef7f632653266d0e1236431a950cfe52a",
+      "authentication": "7e637f9ac63231804ea012c20b754095adc4f480cc53844d80a50f3a0527fadd",
+      "peerPublic": "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+      "peerAuthentication": "e1c1e3eaffde70dc7220d6fc5cfb920bbbb62df1d5ebc6a10b51f72968b22d2e",
+      "shared": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
+    },
+    {
+      "type": "ecdh",
+      "private": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "peerPrivate": "201f1e1d1c1b1a191817161514131211100f0e0d0c0b0a090807060504030201",
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "public": "0484bf7562262bbd6940085748f3be6afa52ae317155181ece31b66351ccffa4b08cc43d63b2859d469fee15f31c9edb5324266e6fd0407e87382d60fc4511acd8",
+      "authentication": "efdf475e0635be70fde216ca1fefe751f7ddd6b7e21450adc3fa796700069d4b",
+      "peerPublic": "0484bb077142c301d471a33a995b2209dbe37889d01be031e6b09ddc65731b1962f24d6f7daa43017d27575f254c4fcc749644756c3f91a15058ffdb34f46615e6",
+      "peerAuthentication": "bd94e16a0e292db5c5a1784a40ca15e7d5ef125113f0782d4d24ea66b7e99192",
+      "shared": "3cb7cd79ddfd16b20c93fdb0613f20eb770589bce1ae04b2d7768dce6280a892"
+    }
+  ],
+  "media": [
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 0,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "dafb4c16ee443d74ea9405fb99fb1eb3",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "83d40f33f598d812df9682460f781bb2af8cf56c86630b9a9e3a5d866c28711d3a2a35c02f",
+      "tag": "5c66f72b"
+    },
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 1,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "dafb4c16ee443d74ea9405fb99fb1eb3",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "d50c32f299db13d0978147087918b3b08df66d8162089b913b5e876b29721c052b36c128b9",
+      "tag": "9e5dd884"
+    },
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 15,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "dafb4c16ee443d74ea9405fb99fb1eb3",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "bdbe9fe47b97701a858f294c917d3b60120b1904f71e8b7f668923fc6f50d2d8cb9b2582bb",
+      "tag": "337e96e0"
+    },
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 16,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "dafb4c16ee443d74ea9405fb99fb1eb3",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "bf9ce57c96731b8a8e2a4d967c38610d0a1a05f01f887e698820fd6851d1d9f49a2683bc31",
+      "tag": "88e605ff"
+    },
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 17,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "dafb4c16ee443d74ea9405fb99fb1eb3",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "9de67d9172188b812b4e977b39620c151b06f118897d688721fe6956d0daf5a52780bd36db",
+      "tag": "64f4f21f"
+    },
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 44999,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "dafb4c16ee443d74ea9405fb99fb1eb3",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "26ea4c4a436113e7243a096f1fb30c2536aa93bde4bbf50f35faea70a218bbff5ed55682b1",
+      "tag": "1b794d68"
+    },
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 45000,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "dafb4c16ee443d74ea9405fb99fb1eb3",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "eb4f4b446010e62b3b0a6e18b20f2429ab90bce3baf60e3afbe971a519b8fe61d45583b696",
+      "tag": "5fe0af9d"
+    },
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 45001,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "41b7c49e8a5ca3d14a0ddb95443cf7a7",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "4e48456711e52a340b6d19b50e2728b491bfe2bdf70d3bf4e872a41eb9fd60eb5480b79171",
+      "tag": "e51d8fa2"
+    },
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 90000,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "41b7c49e8a5ca3d14a0ddb95443cf7a7",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "f6aa20cc9604bcfbabd4aaf7ff74289072598da3541210013c636670af389f71e8e27a6a33",
+      "tag": "cad688fe"
+    },
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 90001,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "3e4110115d841e6629c8b2b5820a303c",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "ab23cd9105bffaa4d5a9f6f8752b916d588ea25313130033626571a8399c70d7e3796b342d",
+      "tag": "0965261f"
+    },
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 4294967313,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "754dd151f7522bdd74a2d3465b398d6e",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "e4e6467b7134104d03dcc34396ccb24121728a028e656d92d75e008511718992058beb2a3b",
+      "tag": "ec229d5d"
+    },
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 45001,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "41b7c49e8a5ca3d14a0ddb95443cf7a7",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "4e48456711e52a340b6d19b50e2728b491bfe2bdf70d3bf4e872a41eb9fd60eb5480b79171",
+      "tag": "e51d8fa2"
+    },
+    {
+      "type": "media",
+      "direction": 2,
+      "position": 16,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "b83b6c2c697f8d9703e2b888dad96aae",
+      "iv": "fbc70b00c1e37e76096d5337557167c4",
+      "gmacKey": "dafb4c16ee443d74ea9405fb99fb1eb3",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "bf9ce57c96731b8a8e2a4d967c38610d0a1a05f01f887e698820fd6851d1d9f49a2683bc31",
+      "tag": "88e605ff"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 0,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "337478c297a2d35c4f165580cd005286",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "7c5097c734cc5f7d7bfdd303d31b9aa8f456268325017cc37a3f386e782f3539efba9b2303",
+      "tag": "b89467be"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 1,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "337478c297a2d35c4f165580cd005286",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "5194c633cd5c7c74fcd002d41a99a9eb57258222007fc2753e3b6f7f2e3638d0bb982204d3",
+      "tag": "284e8c4c"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 15,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "337478c297a2d35c4f165580cd005286",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "a7e545379434126ddc6b2c2979693c2436de89aa1432e15a7b30fa98a0854d19e45fd3bec8",
+      "tag": "e71172a4"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 16,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "337478c297a2d35c4f165580cd005286",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "e446369335116cd36a2f287e683f2529df8aab1333e25b7431f999a7844e18db5ed0bfcf5b",
+      "tag": "fdeee04a"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 17,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "337478c297a2d35c4f165580cd005286",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "47359232106fd2652e2b7f6f3e2628c08ba81234e358753ef89aa6834f1bda61d1bcce5c62",
+      "tag": "da9d9862"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 44999,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "337478c297a2d35c4f165580cd005286",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "4d444b7dcc4205b566b5841e021cc707d03b6a8af9d092f2088f9e226722629d8a7580b6f9",
+      "tag": "976180c7"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 45000,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "337478c297a2d35c4f165580cd005286",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "45487ccb4306b469b4871f051dc406cf3a698bfed191f3078e9d236023619cb57483b7fe83",
+      "tag": "0253f413"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 45001,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "9058dfc8dc8bf8920d7179bd807ce71a",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "497fca4407b768bb861c041ac505ce256888ffd690f006819c206124609fb44b82b4ff8418",
+      "tag": "43cd3241"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 90000,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "9058dfc8dc8bf8920d7179bd807ce71a",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "c4d0288c28128337ebea3cd2b8c3349d070cf26cb82b0584498647d1754fb1489070c61cf8",
+      "tag": "e3f102d9"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 90001,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "0141bcb7d53402bc72c01179d8000d14",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "d12b8d2f138036e4eb3fd3bfc2379c180df16dbf2a0685468744d0724eb249af71c51dffdd",
+      "tag": "7bd6e026"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 4294967313,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "c51ec0c0d440eed8f7629a1c81fd93b0",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "8e45049245f37726bbf562738c44065f2804fd1162f90b44836e74de42f66c0ab341da4db8",
+      "tag": "41d161c8"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 45001,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "9058dfc8dc8bf8920d7179bd807ce71a",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "497fca4407b768bb861c041ac505ce256888ffd690f006819c206124609fb44b82b4ff8418",
+      "tag": "43cd3241"
+    },
+    {
+      "type": "media",
+      "direction": 3,
+      "position": 16,
+      "handshake": "000102030405060708090a0b0c0d0e0f",
+      "shared": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key": "1a7f6d50bc351e6c608fffe9e6196043",
+      "iv": "ce26cb4c640f25994660234e42a8718f",
+      "gmacKey": "337478c297a2d35c4f165580cd005286",
+      "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+      "ciphertext": "e446369335116cd36a2f287e683f2529df8aab1333e25b7431f999a7844e18db5ed0bfcf5b",
+      "tag": "fdeee04a"
+    }
+  ],
+  "positions": [
+    {
+      "type": "position",
+      "previous": 0,
+      "low": 16,
+      "candidate": 16,
+      "unchanged": 0
+    },
+    {
+      "type": "position",
+      "previous": 0,
+      "low": 4294967264,
+      "candidate": 4294967264,
+      "unchanged": 0
+    },
+    {
+      "type": "position",
+      "previous": 0,
+      "low": 4294967280,
+      "candidate": 4294967280,
+      "unchanged": 0
+    },
+    {
+      "type": "position",
+      "previous": 0,
+      "low": 32,
+      "candidate": 32,
+      "unchanged": 0
+    },
+    {
+      "type": "position",
+      "previous": 0,
+      "low": 2147483664,
+      "candidate": 2147483664,
+      "unchanged": 0
+    },
+    {
+      "type": "position",
+      "previous": 4294967280,
+      "low": 16,
+      "candidate": 4294967312,
+      "unchanged": 4294967280
+    },
+    {
+      "type": "position",
+      "previous": 4294967280,
+      "low": 4294967264,
+      "candidate": 4294967264,
+      "unchanged": 4294967280
+    },
+    {
+      "type": "position",
+      "previous": 4294967280,
+      "low": 4294967280,
+      "candidate": 4294967280,
+      "unchanged": 4294967280
+    },
+    {
+      "type": "position",
+      "previous": 4294967280,
+      "low": 32,
+      "candidate": 4294967328,
+      "unchanged": 4294967280
+    },
+    {
+      "type": "position",
+      "previous": 4294967280,
+      "low": 2147483664,
+      "candidate": 2147483664,
+      "unchanged": 4294967280
+    },
+    {
+      "type": "position",
+      "previous": 4294967312,
+      "low": 16,
+      "candidate": 4294967312,
+      "unchanged": 4294967312
+    },
+    {
+      "type": "position",
+      "previous": 4294967312,
+      "low": 4294967264,
+      "candidate": 4294967264,
+      "unchanged": 4294967312
+    },
+    {
+      "type": "position",
+      "previous": 4294967312,
+      "low": 4294967280,
+      "candidate": 4294967280,
+      "unchanged": 4294967312
+    },
+    {
+      "type": "position",
+      "previous": 4294967312,
+      "low": 32,
+      "candidate": 4294967328,
+      "unchanged": 4294967312
+    },
+    {
+      "type": "position",
+      "previous": 4294967312,
+      "low": 2147483664,
+      "candidate": 6442450960,
+      "unchanged": 4294967312
+    },
+    {
+      "type": "position",
+      "previous": 8589934576,
+      "low": 16,
+      "candidate": 8589934608,
+      "unchanged": 8589934576
+    },
+    {
+      "type": "position",
+      "previous": 8589934576,
+      "low": 4294967264,
+      "candidate": 8589934560,
+      "unchanged": 8589934576
+    },
+    {
+      "type": "position",
+      "previous": 8589934576,
+      "low": 4294967280,
+      "candidate": 8589934576,
+      "unchanged": 8589934576
+    },
+    {
+      "type": "position",
+      "previous": 8589934576,
+      "low": 32,
+      "candidate": 8589934624,
+      "unchanged": 8589934576
+    },
+    {
+      "type": "position",
+      "previous": 8589934576,
+      "low": 2147483664,
+      "candidate": 6442450960,
+      "unchanged": 8589934576
+    },
+    {
+      "type": "position",
+      "previous": 8589934608,
+      "low": 16,
+      "candidate": 8589934608,
+      "unchanged": 8589934608
+    },
+    {
+      "type": "position",
+      "previous": 8589934608,
+      "low": 4294967264,
+      "candidate": 8589934560,
+      "unchanged": 8589934608
+    },
+    {
+      "type": "position",
+      "previous": 8589934608,
+      "low": 4294967280,
+      "candidate": 8589934576,
+      "unchanged": 8589934608
+    },
+    {
+      "type": "position",
+      "previous": 8589934608,
+      "low": 32,
+      "candidate": 8589934624,
+      "unchanged": 8589934608
+    },
+    {
+      "type": "position",
+      "previous": 8589934608,
+      "low": 2147483664,
+      "candidate": 10737418256,
+      "unchanged": 8589934608
+    }
+  ]
+}

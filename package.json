@@ -8,7 +8,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "test:workbench": "node --test scripts/smoke-workbench.mjs",
     "preview": "vite preview",
+    "icons:generate": "node scripts/generate-icons.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

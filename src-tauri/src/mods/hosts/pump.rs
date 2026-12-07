@@ -48,7 +48,9 @@ mod tests {
 
     fn event(host_id: &str) -> HostDiscoveryEvent {
         HostDiscoveryEvent::Snapshot {
+            generation: 0,
             hosts: vec![app_core::DiscoveredHostDraft {
+                protocol_data: app_core::HostDiscoveryProtocolData::default(),
                 id: host_id.to_string(),
                 name: format!("{host_id}-name"),
                 address: "192.168.50.99".to_string(),

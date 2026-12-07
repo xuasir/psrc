@@ -1,10 +1,18 @@
 [workspace]
 members = [
   "crates/app-core",
+  "crates/app-input",
+  "crates/app-psn",
+  "crates/psrc-mobile",
+  "crates/psrc-media",
   "crates/app-hosts",
   "crates/psengine-discovery",
   "crates/psengine-ctrl",
   "crates/psengine-registry",
+  "crates/psengine-crypto",
+  "crates/psengine-takion",
+  "crates/psengine-stream",
+  "crates/psengine-remote",
   "crates/app-session",
   "src-tauri",
 ]
@@ -18,6 +26,7 @@ authors = ["xuasir"]
 
 [workspace.dependencies]
 async-trait = "0.1"
+base64 = "0.22.1"
 chrono = { version = "0.4.44", features = ["serde"] }
 env_logger = "0.11.9"
 log = "0.4"
@@ -30,7 +39,8 @@ tokio = { version = "1", features = ["full"] }
 [profile.dev]
 debug = "line-tables-only"
 incremental = false
-opt-level = 0
+# 实时媒体逐包认证/解密需要优化吞吐，Debug 保留行号与调试断言。
+opt-level = 1
 
 [profile.release]
 opt-level = 3

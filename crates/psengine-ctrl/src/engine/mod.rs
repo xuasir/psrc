@@ -24,7 +24,9 @@ enum ControlEngineState {
 }
 
 pub struct StatefulControlSessionEngine {
+    real: Option<crate::LanControlSessionEngine>,
     state: ControlEngineState,
+    clock: app_core::ClockRef,
     mode: ControlSessionMode,
     session_request_transport: Box<dyn SessionRequestTransport>,
     control_channel_transport: Box<dyn ControlChannelTransport>,
@@ -42,8 +44,18 @@ struct StartFlowInput {
 }
 
 impl StatefulControlSessionEngine {
-    pub fn new() -> Self {
+    pub fn with_clock(mut self, clock: app_core::ClockRef) -> Self {
+        if let Some(real) = &mut self.real {
+            real.set_clock(clock.clone());
+        }
+        self.clock = clock;
+        self
+    }
+
+    pub fn simulated() -> Self {
         Self {
+            real: None,
+            clock: app_core::system_clock(),
             state: ControlEngineState::Idle,
             mode: ControlSessionMode::RequireLoginPinOnStart,
             session_request_transport: Box::new(StubSessionRequestTransport),
@@ -56,6 +68,8 @@ impl StatefulControlSessionEngine {
 
     pub fn failing() -> Self {
         Self {
+            real: None,
+            clock: app_core::system_clock(),
             state: ControlEngineState::Idle,
             mode: ControlSessionMode::FailOnStart,
             session_request_transport: Box::new(StubSessionRequestTransport),
@@ -66,36 +80,16 @@ impl StatefulControlSessionEngine {
         }
     }
 
+    pub fn new() -> Self {
+        let mut engine = Self::simulated();
+        engine.real = Some(crate::LanControlSessionEngine::default());
+        engine
+    }
     pub fn with_tcp_transport() -> Self {
-        Self {
-            state: ControlEngineState::Idle,
-            mode: ControlSessionMode::RequireLoginPinOnStart,
-            session_request_transport: Box::new(crate::TcpSessionRequestTransport),
-            control_channel_transport: Box::new(StubControlChannelTransport),
-            control_signal_source: Box::new(NoopControlSignalSource),
-            resume_context: None,
-            resume_attempts: 0,
-        }
+        Self::new()
     }
-
     pub fn with_tcp_transports() -> Self {
-        Self {
-            state: ControlEngineState::Idle,
-            mode: ControlSessionMode::RequireLoginPinOnStart,
-            session_request_transport: Box::new(crate::TcpSessionRequestTransport),
-            control_channel_transport: Box::new(crate::TcpControlChannelTransport),
-            control_signal_source: Box::new(NoopControlSignalSource),
-            resume_context: None,
-            resume_attempts: 0,
-        }
-    }
-
-    pub fn with_tcp_transports_and_signal_queue() -> (Self, QueueControlSignalSink) {
-        Self::with_transports_and_signal_queue(
-            ControlSessionMode::RequireLoginPinOnStart,
-            Box::new(crate::TcpSessionRequestTransport),
-            Box::new(crate::TcpControlChannelTransport),
-        )
+        Self::new()
     }
 
     #[cfg(test)]
@@ -120,6 +114,8 @@ impl StatefulControlSessionEngine {
         control_signal_source: Box<dyn ControlSignalSource>,
     ) -> Self {
         Self {
+            real: None,
+            clock: app_core::system_clock(),
             state: ControlEngineState::Idle,
             mode,
             session_request_transport,
@@ -161,6 +157,8 @@ impl StatefulControlSessionEngine {
         control_signal_source: Box<dyn ControlSignalSource>,
     ) -> Self {
         Self {
+            real: None,
+            clock: app_core::system_clock(),
             state: ControlEngineState::Idle,
             mode,
             session_request_transport,

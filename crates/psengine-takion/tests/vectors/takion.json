@@ -1,0 +1,402 @@
+{
+  "source": "example 4a0115e1b3fd3dd98384962b9779dea866122ba5; temporary runtime wrapper",
+  "handshake": "000102030405060708090a0b0c0d0e0f",
+  "secret": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+  "control": [
+    {
+      "name": "control0",
+      "packet": "0011223344000000000000000001000014000102030405060708090a0b0c0d0e0f",
+      "tag": "f28531bf",
+      "position": 0
+    },
+    {
+      "name": "control1",
+      "packet": "0011223344000000000000000002000034000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+      "tag": "83fa890e",
+      "position": 0
+    },
+    {
+      "name": "control2",
+      "packet": "001122334400000000000000000a000024000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "tag": "50f2eecd",
+      "position": 0
+    },
+    {
+      "name": "control3",
+      "packet": "001122334400000000000000000b000004",
+      "tag": "8874c33d",
+      "position": 0
+    },
+    {
+      "name": "control4",
+      "packet": "0011223344000000000000afc900010011000102030405060708090a0b0c",
+      "tag": "ff007729",
+      "position": 45001
+    },
+    {
+      "name": "control5",
+      "packet": "0011223344000000000000000003000010000102030405060708090a0b",
+      "tag": "0d082790",
+      "position": 0
+    },
+    {
+      "name": "congestion",
+      "packet": "050002012c00070000000000016378",
+      "tag": "1a4659b9",
+      "position": 91000
+    }
+  ],
+  "av": [
+    {
+      "version": 7,
+      "video": false,
+      "metadata": false,
+      "packet": "031234abcd00602402ff000000000000000000000000000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "result": 0,
+      "offset": 18,
+      "unit": 3,
+      "total": 10,
+      "fec": 2,
+      "haptics": false
+    },
+    {
+      "version": 7,
+      "video": false,
+      "metadata": true,
+      "packet": "131234abcd00602402ff000000000000000000000000000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "result": 0,
+      "offset": 21,
+      "unit": 3,
+      "total": 10,
+      "fec": 2,
+      "haptics": false
+    },
+    {
+      "version": 7,
+      "video": true,
+      "metadata": false,
+      "packet": "021234abcd0060240201000000000000000045674000000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "result": 0,
+      "offset": 21,
+      "unit": 3,
+      "total": 10,
+      "fec": 2,
+      "haptics": false
+    },
+    {
+      "version": 7,
+      "video": true,
+      "metadata": true,
+      "packet": "121234abcd0060240201000000000000000045674000000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "result": 0,
+      "offset": 24,
+      "unit": 3,
+      "total": 10,
+      "fec": 2,
+      "haptics": false
+    },
+    {
+      "version": 9,
+      "video": false,
+      "metadata": false,
+      "packet": "031234abcd03094023ff000000000000000000020000000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "result": 0,
+      "offset": 19,
+      "unit": 3,
+      "total": 10,
+      "fec": 16419,
+      "haptics": false
+    },
+    {
+      "version": 9,
+      "video": false,
+      "metadata": true,
+      "packet": "131234abcd03094023ff000000000000000000020000000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "result": 0,
+      "offset": 22,
+      "unit": 3,
+      "total": 10,
+      "fec": 16419,
+      "haptics": false
+    },
+    {
+      "version": 9,
+      "video": true,
+      "metadata": false,
+      "packet": "021234abcd0060240201000000000000000045674000000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "result": 0,
+      "offset": 21,
+      "unit": 3,
+      "total": 10,
+      "fec": 2,
+      "haptics": false
+    },
+    {
+      "version": 9,
+      "video": true,
+      "metadata": true,
+      "packet": "121234abcd0060240201000000000000000045674000000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "result": 0,
+      "offset": 24,
+      "unit": 3,
+      "total": 10,
+      "fec": 2,
+      "haptics": false
+    },
+    {
+      "version": 12,
+      "video": false,
+      "metadata": false,
+      "packet": "031234abcd03094023ff000000000000000000020000000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "result": 0,
+      "offset": 20,
+      "unit": 3,
+      "total": 10,
+      "fec": 16419,
+      "haptics": true
+    },
+    {
+      "version": 12,
+      "video": false,
+      "metadata": true,
+      "packet": "131234abcd03094023ff000000000000000000020000000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "result": 0,
+      "offset": 23,
+      "unit": 3,
+      "total": 10,
+      "fec": 16419,
+      "haptics": false
+    },
+    {
+      "version": 12,
+      "video": true,
+      "metadata": false,
+      "packet": "021234abcd0060240201000000000000000045674000000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "result": 0,
+      "offset": 21,
+      "unit": 3,
+      "total": 10,
+      "fec": 2,
+      "haptics": false
+    },
+    {
+      "version": 12,
+      "video": true,
+      "metadata": true,
+      "packet": "121234abcd0060240201000000000000000045674000000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+      "result": 0,
+      "offset": 24,
+      "unit": 3,
+      "total": 10,
+      "fec": 2,
+      "haptics": false
+    }
+  ],
+  "launch": [
+    {
+      "mode": 0,
+      "json": {
+        "sessionId": "sessionId4321",
+        "streamResolutions": [
+          {
+            "resolution": {
+              "width": 1920,
+              "height": 1080
+            },
+            "maxFps": 60,
+            "score": 10
+          }
+        ],
+        "network": {
+          "bwKbpsSent": 15000,
+          "bwLoss": 0.001,
+          "mtu": 1454,
+          "rtt": 3,
+          "ports": [
+            53,
+            2053
+          ]
+        },
+        "slotId": 1,
+        "appSpecification": {
+          "minFps": 30,
+          "minBandwidth": 0,
+          "extTitleId": "ps3",
+          "version": 1,
+          "timeLimit": 1,
+          "startTimeout": 100,
+          "afkTimeout": 100,
+          "afkTimeoutDisconnect": 100
+        },
+        "konan": {
+          "ps3AccessToken": "accessToken",
+          "ps3RefreshToken": "refreshToken"
+        },
+        "requestGameSpecification": {
+          "model": "bravia_tv",
+          "platform": "android",
+          "audioChannels": "5.1",
+          "language": "sp",
+          "acceptButton": "X",
+          "connectedControllers": [
+            "xinput",
+            "ds3",
+            "ds4"
+          ],
+          "yuvCoefficient": "bt601",
+          "videoEncoderProfile": "hw4.1",
+          "audioEncoderProfile": "audio1"
+        },
+        "userProfile": {
+          "onlineId": "psnId",
+          "npId": "npId",
+          "region": "US",
+          "languagesUsed": [
+            "en",
+            "jp"
+          ]
+        },
+        "handshakeKey": "AAECAwQFBgcICQoLDA0ODw=="
+      }
+    },
+    {
+      "mode": 1,
+      "json": {
+        "sessionId": "sessionId4321",
+        "streamResolutions": [
+          {
+            "resolution": {
+              "width": 1920,
+              "height": 1080
+            },
+            "maxFps": 60,
+            "score": 10
+          }
+        ],
+        "network": {
+          "bwKbpsSent": 15000,
+          "bwLoss": 0.001,
+          "mtu": 1454,
+          "rtt": 3,
+          "ports": [
+            53,
+            2053
+          ]
+        },
+        "slotId": 1,
+        "appSpecification": {
+          "minFps": 30,
+          "minBandwidth": 0,
+          "extTitleId": "ps3",
+          "version": 1,
+          "timeLimit": 1,
+          "startTimeout": 100,
+          "afkTimeout": 100,
+          "afkTimeoutDisconnect": 100
+        },
+        "konan": {
+          "ps3AccessToken": "accessToken",
+          "ps3RefreshToken": "refreshToken"
+        },
+        "requestGameSpecification": {
+          "model": "bravia_tv",
+          "platform": "android",
+          "audioChannels": "5.1",
+          "language": "sp",
+          "acceptButton": "X",
+          "connectedControllers": [
+            "xinput",
+            "ds3",
+            "ds4"
+          ],
+          "yuvCoefficient": "bt601",
+          "videoEncoderProfile": "hw4.1",
+          "audioEncoderProfile": "audio1",
+          "adaptiveStreamMode": "resize"
+        },
+        "userProfile": {
+          "onlineId": "psnId",
+          "npId": "npId",
+          "region": "US",
+          "languagesUsed": [
+            "en",
+            "jp"
+          ]
+        },
+        "videoCodec": "avc",
+        "dynamicRange": "SDR",
+        "handshakeKey": "AAECAwQFBgcICQoLDA0ODw=="
+      }
+    },
+    {
+      "mode": 2,
+      "json": {
+        "sessionId": "sessionId4321",
+        "streamResolutions": [
+          {
+            "resolution": {
+              "width": 1920,
+              "height": 1080
+            },
+            "maxFps": 60,
+            "score": 10
+          }
+        ],
+        "network": {
+          "bwKbpsSent": 15000,
+          "bwLoss": 0.001,
+          "mtu": 1454,
+          "rtt": 3,
+          "ports": [
+            53,
+            2053
+          ]
+        },
+        "slotId": 1,
+        "appSpecification": {
+          "minFps": 30,
+          "minBandwidth": 0,
+          "extTitleId": "ps3",
+          "version": 1,
+          "timeLimit": 1,
+          "startTimeout": 100,
+          "afkTimeout": 100,
+          "afkTimeoutDisconnect": 100
+        },
+        "konan": {
+          "ps3AccessToken": "accessToken",
+          "ps3RefreshToken": "refreshToken"
+        },
+        "requestGameSpecification": {
+          "model": "bravia_tv",
+          "platform": "android",
+          "audioChannels": "5.1",
+          "language": "sp",
+          "acceptButton": "X",
+          "connectedControllers": [
+            "xinput",
+            "ds3",
+            "ds4"
+          ],
+          "yuvCoefficient": "bt601",
+          "videoEncoderProfile": "hw4.1",
+          "audioEncoderProfile": "audio1",
+          "adaptiveStreamMode": "resize"
+        },
+        "userProfile": {
+          "onlineId": "psnId",
+          "npId": "npId",
+          "region": "US",
+          "languagesUsed": [
+            "en",
+            "jp"
+          ]
+        },
+        "videoCodec": "hevc",
+        "dynamicRange": "HDR",
+        "handshakeKey": "AAECAwQFBgcICQoLDA0ODw=="
+      }
+    }
+  ],
+  "inputAudio": "01100000bb80000001e000000001"
+}

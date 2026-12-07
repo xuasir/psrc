@@ -1,0 +1,819 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B10000010000000000000001 /* PSRCApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000001 /* PSRCApp.swift */; };
+		B10000010000000000000002 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000002 /* AppTheme.swift */; };
+		B10000010000000000000003 /* AppRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000003 /* AppRootView.swift */; };
+		B10000010000000000000004 /* LaunchExperienceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000004 /* LaunchExperienceView.swift */; };
+		B10000010000000000000005 /* PSRCModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000005 /* PSRCModels.swift */; };
+		B10000010000000000000006 /* PlayStationGlyphs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000006 /* PlayStationGlyphs.swift */; };
+		B10000010000000000000007 /* AdaptiveSectionNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000007 /* AdaptiveSectionNavigation.swift */; };
+		B10000010000000000000008 /* AppInformationPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000008 /* AppInformationPage.swift */; };
+		B10000010000000000000009 /* AppSectionRequestState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000009 /* AppSectionRequestState.swift */; };
+		B1000001000000000000000A /* SkeletonPulse.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000000A /* SkeletonPulse.swift */; };
+		B1000001000000000000000B /* PSRCHostStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000000B /* PSRCHostStore.swift */; };
+		B1000001000000000000000C /* PSRCSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000000C /* PSRCSettingsStore.swift */; };
+		B1000001000000000000000D /* PSRCControllerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000000D /* PSRCControllerStore.swift */; };
+		B1000001000000000000000E /* PSRCStreamStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000000E /* PSRCStreamStore.swift */; };
+		B1000001000000000000000F /* PSRCRustBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000000F /* PSRCRustBridge.swift */; };
+		B10000010000000000000010 /* PSStreamingRuntimeContract.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000010 /* PSStreamingRuntimeContract.swift */; };
+		B10000010000000000000011 /* HostListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000011 /* HostListView.swift */; };
+		B10000010000000000000012 /* HostSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000012 /* HostSheets.swift */; };
+		B10000010000000000000014 /* ControllerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000014 /* ControllerView.swift */; };
+		B10000010000000000000015 /* ControllerDetailViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000015 /* ControllerDetailViews.swift */; };
+		B10000010000000000000016 /* SettingsRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000016 /* SettingsRootView.swift */; };
+		B10000010000000000000017 /* SettingsDetailViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000017 /* SettingsDetailViews.swift */; };
+		B10000010000000000000018 /* StreamingSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000018 /* StreamingSessionView.swift */; };
+		B10000010000000000000019 /* StreamingControlsOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000019 /* StreamingControlsOverlay.swift */; };
+		B1000001000000000000001A /* VirtualGamepadOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000001A /* VirtualGamepadOverlay.swift */; };
+		B10000010000000000000020 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000020 /* Assets.xcassets */; };
+		B10000010000000000000021 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000021 /* Localizable.xcstrings */; };
+		B10000010000000000000023 /* PSRCNativeRustBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000023 /* PSRCNativeRustBridge.swift */; };
+		B10000010000000000000024 /* PSRCSecureVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000024 /* PSRCSecureVault.swift */; };
+		B10000010000000000000025 /* PSNAccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000025 /* PSNAccountStore.swift */; };
+		B10000010000000000000026 /* AddHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000026 /* AddHostView.swift */; };
+		B10000010000000000000027 /* PSNAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000027 /* PSNAccountView.swift */; };
+		B10000010000000000000030 /* ../native/apple/PSMediaTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000030 /* ../native/apple/PSMediaTypes.swift */; };
+		B10000010000000000000031 /* ../native/apple/PSVideoDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000031 /* ../native/apple/PSVideoDecoder.swift */; };
+		B10000010000000000000032 /* ../native/apple/PSVideoColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000032 /* ../native/apple/PSVideoColor.swift */; };
+		B10000010000000000000033 /* ../native/apple/PSMetalRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000033 /* ../native/apple/PSMetalRenderer.swift */; };
+		B10000010000000000000034 /* ../native/apple/PSVideo.metal in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000034 /* ../native/apple/PSVideo.metal */; };
+		B10000010000000000000035 /* PSMobileAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000035 /* PSMobileAudio.swift */; };
+		B10000010000000000000036 /* PSNativeSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000036 /* PSNativeSession.swift */; };
+		B10000010000000000000037 /* PSNativeStreamRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000037 /* PSNativeStreamRuntime.swift */; };
+		B10000010000000000000038 /* PSMetalViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000038 /* PSMetalViewport.swift */; };
+		B10000010000000000000039 /* ../native/apple/PSVideoConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000039 /* ../native/apple/PSVideoConfiguration.swift */; };
+		B10000010000000000000040 /* ../native/apple/PSAudioRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000040 /* ../native/apple/PSAudioRing.swift */; };
+		B10000010000000000000041 /* ../native/apple/PSNativeAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000041 /* ../native/apple/PSNativeAudio.swift */; };
+		B10000010000000000000042 /* ../native/apple/PSStreamLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000042 /* ../native/apple/PSStreamLifecycle.swift */; };
+		B20000010000000000000001 /* UIDesignContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000001 /* UIDesignContractTests.swift */; };
+		B20000010000000000000002 /* PSRCStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000002 /* PSRCStoreTests.swift */; };
+		B20000010000000000000003 /* PSNativeMediaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000003 /* PSNativeMediaTests.swift */; };
+		B20000010000000000000004 /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000004 /* Fixtures */; };
+		D12500000000000000000001 /* PSControllerFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12500000000000000000002 /* PSControllerFeedback.swift */; };
+		B1000001000000000000001B /* VirtualGamepadPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000001B /* VirtualGamepadPainter.swift */; };
+		B1000001000000000000001C /* VirtualGamepadEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000001C /* VirtualGamepadEditor.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		D20000010000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A00000010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AD0000010000000000000001;
+			remoteInfo = PSRC;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		D12500000000000000000002 /* PSControllerFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSControllerFeedback.swift; sourceTree = "<group>"; };
+		F10000010000000000000001 /* PSRCApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSRCApp.swift; sourceTree = "<group>"; };
+		F10000010000000000000002 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
+		F10000010000000000000003 /* AppRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRootView.swift; sourceTree = "<group>"; };
+		F10000010000000000000004 /* LaunchExperienceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchExperienceView.swift; sourceTree = "<group>"; };
+		F10000010000000000000005 /* PSRCModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSRCModels.swift; sourceTree = "<group>"; };
+		F10000010000000000000006 /* PlayStationGlyphs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationGlyphs.swift; sourceTree = "<group>"; };
+		F10000010000000000000007 /* AdaptiveSectionNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveSectionNavigation.swift; sourceTree = "<group>"; };
+		F10000010000000000000008 /* AppInformationPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppInformationPage.swift; sourceTree = "<group>"; };
+		F10000010000000000000009 /* AppSectionRequestState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSectionRequestState.swift; sourceTree = "<group>"; };
+		F1000001000000000000000A /* SkeletonPulse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkeletonPulse.swift; sourceTree = "<group>"; };
+		F1000001000000000000000B /* PSRCHostStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSRCHostStore.swift; sourceTree = "<group>"; };
+		F1000001000000000000000C /* PSRCSettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSRCSettingsStore.swift; sourceTree = "<group>"; };
+		F1000001000000000000000D /* PSRCControllerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSRCControllerStore.swift; sourceTree = "<group>"; };
+		F1000001000000000000000E /* PSRCStreamStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSRCStreamStore.swift; sourceTree = "<group>"; };
+		F1000001000000000000000F /* PSRCRustBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSRCRustBridge.swift; sourceTree = "<group>"; };
+		F10000010000000000000010 /* PSStreamingRuntimeContract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSStreamingRuntimeContract.swift; sourceTree = "<group>"; };
+		F10000010000000000000011 /* HostListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostListView.swift; sourceTree = "<group>"; };
+		F10000010000000000000012 /* HostSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostSheets.swift; sourceTree = "<group>"; };
+		F10000010000000000000014 /* ControllerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControllerView.swift; sourceTree = "<group>"; };
+		F10000010000000000000015 /* ControllerDetailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControllerDetailViews.swift; sourceTree = "<group>"; };
+		F10000010000000000000016 /* SettingsRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsRootView.swift; sourceTree = "<group>"; };
+		F10000010000000000000017 /* SettingsDetailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsDetailViews.swift; sourceTree = "<group>"; };
+		F10000010000000000000018 /* StreamingSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingSessionView.swift; sourceTree = "<group>"; };
+		F10000010000000000000019 /* StreamingControlsOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingControlsOverlay.swift; sourceTree = "<group>"; };
+		F1000001000000000000001A /* VirtualGamepadOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualGamepadOverlay.swift; sourceTree = "<group>"; };
+		F10000010000000000000020 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F10000010000000000000021 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		F10000010000000000000022 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F10000010000000000000023 /* PSRCNativeRustBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSRCNativeRustBridge.swift; sourceTree = "<group>"; };
+		F10000010000000000000024 /* PSRCSecureVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSRCSecureVault.swift; sourceTree = "<group>"; };
+		F10000010000000000000025 /* PSNAccountStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSNAccountStore.swift; sourceTree = "<group>"; };
+		F10000010000000000000026 /* AddHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddHostView.swift; sourceTree = "<group>"; };
+		F10000010000000000000027 /* PSNAccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSNAccountView.swift; sourceTree = "<group>"; };
+		F10000010000000000000028 /* PSRC.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PSRC.entitlements; sourceTree = "<group>"; };
+		F10000010000000000000029 /* PSRC-Multicast.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "PSRC-Multicast.entitlements"; sourceTree = "<group>"; };
+		F10000010000000000000030 /* ../native/apple/PSMediaTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/apple/PSMediaTypes.swift; sourceTree = SOURCE_ROOT; };
+		F10000010000000000000031 /* ../native/apple/PSVideoDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/apple/PSVideoDecoder.swift; sourceTree = SOURCE_ROOT; };
+		F10000010000000000000032 /* ../native/apple/PSVideoColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/apple/PSVideoColor.swift; sourceTree = SOURCE_ROOT; };
+		F10000010000000000000033 /* ../native/apple/PSMetalRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/apple/PSMetalRenderer.swift; sourceTree = SOURCE_ROOT; };
+		F10000010000000000000034 /* ../native/apple/PSVideo.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = ../native/apple/PSVideo.metal; sourceTree = SOURCE_ROOT; };
+		F10000010000000000000035 /* PSMobileAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSMobileAudio.swift; sourceTree = "<group>"; };
+		F10000010000000000000036 /* PSNativeSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSNativeSession.swift; sourceTree = "<group>"; };
+		F10000010000000000000037 /* PSNativeStreamRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSNativeStreamRuntime.swift; sourceTree = "<group>"; };
+		F10000010000000000000038 /* PSMetalViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSMetalViewport.swift; sourceTree = "<group>"; };
+		F10000010000000000000039 /* ../native/apple/PSVideoConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/apple/PSVideoConfiguration.swift; sourceTree = SOURCE_ROOT; };
+		F10000010000000000000040 /* ../native/apple/PSAudioRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/apple/PSAudioRing.swift; sourceTree = SOURCE_ROOT; };
+		F10000010000000000000041 /* ../native/apple/PSNativeAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/apple/PSNativeAudio.swift; sourceTree = SOURCE_ROOT; };
+		F10000010000000000000042 /* ../native/apple/PSStreamLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/apple/PSStreamLifecycle.swift; sourceTree = SOURCE_ROOT; };
+		F20000010000000000000001 /* UIDesignContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIDesignContractTests.swift; sourceTree = "<group>"; };
+		F20000010000000000000002 /* PSRCStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSRCStoreTests.swift; sourceTree = "<group>"; };
+		F20000010000000000000003 /* PSNativeMediaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSNativeMediaTests.swift; sourceTree = "<group>"; };
+		F20000010000000000000004 /* Fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fixtures; sourceTree = "<group>"; };
+		F80000010000000000000001 /* PSRC.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PSRC.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F90000010000000000000001 /* PSRCTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PSRCTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F1000001000000000000001B /* VirtualGamepadPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualGamepadPainter.swift; sourceTree = "<group>"; };
+		F1000001000000000000001C /* VirtualGamepadEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualGamepadEditor.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		E10000010000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E20000010000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A80000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A90000010000000000000001 /* PSRC */,
+				AA0000010000000000000001 /* PSRCTests */,
+				A80000010000000000000002 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A80000010000000000000002 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F80000010000000000000001 /* PSRC.app */,
+				F90000010000000000000001 /* PSRCTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A90000010000000000000001 /* PSRC */ = {
+			isa = PBXGroup;
+			children = (
+				A90000010000000000000002 /* App */,
+				A90000010000000000000003 /* Shared */,
+				A90000010000000000000007 /* Platform */,
+				A9000001000000000000000A /* Features */,
+				A90000010000000000000010 /* Resources */,
+			);
+			path = PSRC;
+			sourceTree = "<group>";
+		};
+		A90000010000000000000002 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000001 /* PSRCApp.swift */,
+				F10000010000000000000002 /* AppTheme.swift */,
+				F10000010000000000000003 /* AppRootView.swift */,
+				F10000010000000000000004 /* LaunchExperienceView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		A90000010000000000000003 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				A90000010000000000000004 /* Components */,
+				A90000010000000000000005 /* Models */,
+				A90000010000000000000006 /* State */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		A90000010000000000000004 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000006 /* PlayStationGlyphs.swift */,
+				F10000010000000000000007 /* AdaptiveSectionNavigation.swift */,
+				F10000010000000000000008 /* AppInformationPage.swift */,
+				F10000010000000000000009 /* AppSectionRequestState.swift */,
+				F1000001000000000000000A /* SkeletonPulse.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		A90000010000000000000005 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000005 /* PSRCModels.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		A90000010000000000000006 /* State */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000025 /* PSNAccountStore.swift */,
+				F1000001000000000000000B /* PSRCHostStore.swift */,
+				F1000001000000000000000C /* PSRCSettingsStore.swift */,
+				F1000001000000000000000D /* PSRCControllerStore.swift */,
+				D12500000000000000000002 /* PSControllerFeedback.swift */,
+				F1000001000000000000000E /* PSRCStreamStore.swift */,
+			);
+			path = State;
+			sourceTree = "<group>";
+		};
+		A90000010000000000000007 /* Platform */ = {
+			isa = PBXGroup;
+			children = (
+				A90000010000000000000008 /* RustBridge */,
+				A90000010000000000000009 /* Streaming */,
+			);
+			path = Platform;
+			sourceTree = "<group>";
+		};
+		A90000010000000000000008 /* RustBridge */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000024 /* PSRCSecureVault.swift */,
+				F10000010000000000000023 /* PSRCNativeRustBridge.swift */,
+				F1000001000000000000000F /* PSRCRustBridge.swift */,
+			);
+			path = RustBridge;
+			sourceTree = "<group>";
+		};
+		A90000010000000000000009 /* Streaming */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000010 /* PSStreamingRuntimeContract.swift */,
+				F10000010000000000000030 /* ../native/apple/PSMediaTypes.swift */,
+				F10000010000000000000041 /* ../native/apple/PSNativeAudio.swift */,
+				F10000010000000000000040 /* ../native/apple/PSAudioRing.swift */,
+				F10000010000000000000039 /* ../native/apple/PSVideoConfiguration.swift */,
+				F10000010000000000000031 /* ../native/apple/PSVideoDecoder.swift */,
+				F10000010000000000000032 /* ../native/apple/PSVideoColor.swift */,
+				F10000010000000000000033 /* ../native/apple/PSMetalRenderer.swift */,
+				F10000010000000000000034 /* ../native/apple/PSVideo.metal */,
+				F10000010000000000000038 /* PSMetalViewport.swift */,
+				F10000010000000000000037 /* PSNativeStreamRuntime.swift */,
+				F10000010000000000000042 /* ../native/apple/PSStreamLifecycle.swift */,
+				F10000010000000000000036 /* PSNativeSession.swift */,
+				F10000010000000000000035 /* PSMobileAudio.swift */,
+			);
+			path = Streaming;
+			sourceTree = "<group>";
+		};
+		A9000001000000000000000A /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				A9000001000000000000000B /* Hosts */,
+				A9000001000000000000000C /* Remote */,
+				A9000001000000000000000D /* Controllers */,
+				A9000001000000000000000E /* Settings */,
+				A9000001000000000000000F /* Streaming */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		A9000001000000000000000B /* Hosts */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000026 /* AddHostView.swift */,
+				F10000010000000000000011 /* HostListView.swift */,
+				F10000010000000000000012 /* HostSheets.swift */,
+			);
+			path = Hosts;
+			sourceTree = "<group>";
+		};
+		A9000001000000000000000C /* Remote */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000027 /* PSNAccountView.swift */,
+			);
+			path = Remote;
+			sourceTree = "<group>";
+		};
+		A9000001000000000000000D /* Controllers */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000014 /* ControllerView.swift */,
+				F10000010000000000000015 /* ControllerDetailViews.swift */,
+			);
+			path = Controllers;
+			sourceTree = "<group>";
+		};
+		A9000001000000000000000E /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000016 /* SettingsRootView.swift */,
+				F10000010000000000000017 /* SettingsDetailViews.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		A9000001000000000000000F /* Streaming */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000018 /* StreamingSessionView.swift */,
+				F10000010000000000000019 /* StreamingControlsOverlay.swift */,
+				F1000001000000000000001A /* VirtualGamepadOverlay.swift */,
+				F1000001000000000000001C /* VirtualGamepadEditor.swift */,
+				F1000001000000000000001B /* VirtualGamepadPainter.swift */,
+			);
+			path = Streaming;
+			sourceTree = "<group>";
+		};
+		A90000010000000000000010 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000020 /* Assets.xcassets */,
+				F10000010000000000000021 /* Localizable.xcstrings */,
+				F10000010000000000000022 /* Info.plist */,
+				F10000010000000000000028 /* PSRC.entitlements */,
+				F10000010000000000000029 /* PSRC-Multicast.entitlements */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		AA0000010000000000000001 /* PSRCTests */ = {
+			isa = PBXGroup;
+			children = (
+				F20000010000000000000001 /* UIDesignContractTests.swift */,
+				F20000010000000000000002 /* PSRCStoreTests.swift */,
+				F20000010000000000000003 /* PSNativeMediaTests.swift */,
+				F20000010000000000000004 /* Fixtures */,
+			);
+			path = PSRCTests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AD0000010000000000000001 /* PSRC */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000010000000000000001 /* Build configuration list for PBXNativeTarget "PSRC" */;
+			buildPhases = (
+				E10000010000000000000004 /* ShellScript */,
+				E10000010000000000000001 /* Sources */,
+				E10000010000000000000002 /* Frameworks */,
+				E10000010000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PSRC;
+			productName = PSRC;
+			productReference = F80000010000000000000001 /* PSRC.app */;
+			productType = "com.apple.product-type.application";
+		};
+		AE0000010000000000000001 /* PSRCTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C20000010000000000000001 /* Build configuration list for PBXNativeTarget "PSRCTests" */;
+			buildPhases = (
+				E20000010000000000000001 /* Sources */,
+				E20000010000000000000002 /* Frameworks */,
+				E20000010000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D20000010000000000000002 /* PBXTargetDependency */,
+			);
+			name = PSRCTests;
+			productName = PSRCTests;
+			productReference = F90000010000000000000001 /* PSRCTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A00000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					AD0000010000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					AE0000010000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = AD0000010000000000000001;
+					};
+				};
+			};
+			buildConfigurationList = C00000010000000000000001 /* Build configuration list for PBXProject "PSRC" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				en,
+				Base,
+			);
+			mainGroup = A80000010000000000000001;
+			productRefGroup = A80000010000000000000002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AD0000010000000000000001 /* PSRC */,
+				AE0000010000000000000001 /* PSRCTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		E10000010000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000010000000000000020 /* Assets.xcassets in Resources */,
+				B10000010000000000000021 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E20000010000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B20000010000000000000004 /* Fixtures in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		E10000010000000000000004 /* ShellScript */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/libpsrc_mobile.a",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/scripts/build-rust.sh\"";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		E10000010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000010000000000000027 /* PSNAccountView.swift in Sources */,
+				B10000010000000000000026 /* AddHostView.swift in Sources */,
+				B10000010000000000000025 /* PSNAccountStore.swift in Sources */,
+				B10000010000000000000024 /* PSRCSecureVault.swift in Sources */,
+				B10000010000000000000023 /* PSRCNativeRustBridge.swift in Sources */,
+				B10000010000000000000001 /* PSRCApp.swift in Sources */,
+				B10000010000000000000002 /* AppTheme.swift in Sources */,
+				B10000010000000000000003 /* AppRootView.swift in Sources */,
+				B10000010000000000000004 /* LaunchExperienceView.swift in Sources */,
+				B10000010000000000000005 /* PSRCModels.swift in Sources */,
+				B10000010000000000000006 /* PlayStationGlyphs.swift in Sources */,
+				B10000010000000000000007 /* AdaptiveSectionNavigation.swift in Sources */,
+				B10000010000000000000008 /* AppInformationPage.swift in Sources */,
+				B10000010000000000000009 /* AppSectionRequestState.swift in Sources */,
+				B1000001000000000000000A /* SkeletonPulse.swift in Sources */,
+				B1000001000000000000000B /* PSRCHostStore.swift in Sources */,
+				B1000001000000000000000C /* PSRCSettingsStore.swift in Sources */,
+				B1000001000000000000000D /* PSRCControllerStore.swift in Sources */,
+				D12500000000000000000001 /* PSControllerFeedback.swift in Sources */,
+				B1000001000000000000000E /* PSRCStreamStore.swift in Sources */,
+				B1000001000000000000000F /* PSRCRustBridge.swift in Sources */,
+				B10000010000000000000010 /* PSStreamingRuntimeContract.swift in Sources */,
+				B10000010000000000000030 /* ../native/apple/PSMediaTypes.swift in Sources */,
+				B10000010000000000000041 /* ../native/apple/PSNativeAudio.swift in Sources */,
+				B10000010000000000000040 /* ../native/apple/PSAudioRing.swift in Sources */,
+				B10000010000000000000039 /* ../native/apple/PSVideoConfiguration.swift in Sources */,
+				B10000010000000000000031 /* ../native/apple/PSVideoDecoder.swift in Sources */,
+				B10000010000000000000032 /* ../native/apple/PSVideoColor.swift in Sources */,
+				B10000010000000000000033 /* ../native/apple/PSMetalRenderer.swift in Sources */,
+				B10000010000000000000034 /* ../native/apple/PSVideo.metal in Sources */,
+				B10000010000000000000038 /* PSMetalViewport.swift in Sources */,
+				B10000010000000000000037 /* PSNativeStreamRuntime.swift in Sources */,
+				B10000010000000000000042 /* ../native/apple/PSStreamLifecycle.swift in Sources */,
+				B10000010000000000000036 /* PSNativeSession.swift in Sources */,
+				B10000010000000000000035 /* PSMobileAudio.swift in Sources */,
+				B10000010000000000000011 /* HostListView.swift in Sources */,
+				B10000010000000000000012 /* HostSheets.swift in Sources */,
+				B10000010000000000000014 /* ControllerView.swift in Sources */,
+				B10000010000000000000015 /* ControllerDetailViews.swift in Sources */,
+				B10000010000000000000016 /* SettingsRootView.swift in Sources */,
+				B10000010000000000000017 /* SettingsDetailViews.swift in Sources */,
+				B10000010000000000000018 /* StreamingSessionView.swift in Sources */,
+				B10000010000000000000019 /* StreamingControlsOverlay.swift in Sources */,
+				B1000001000000000000001A /* VirtualGamepadOverlay.swift in Sources */,
+				B1000001000000000000001C /* VirtualGamepadEditor.swift in Sources */,
+				B1000001000000000000001B /* VirtualGamepadPainter.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E20000010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B20000010000000000000001 /* UIDesignContractTests.swift in Sources */,
+				B20000010000000000000002 /* PSRCStoreTests.swift in Sources */,
+				B20000010000000000000003 /* PSNativeMediaTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		D20000010000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AD0000010000000000000001 /* PSRC */;
+			targetProxy = D20000010000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		C00000010000000000000002 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C00000010000000000000003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		C10000010000000000000002 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PSRC/Resources/PSRC.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = 9P8MT5G4P8;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PSRC/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(DERIVED_FILE_DIR)",
+				);
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lpsrc_mobile",
+					"-liconv",
+					"-framework",
+					Security,
+					"-framework",
+					SystemConfiguration,
+					"-framework",
+					CoreFoundation,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.xuasir.psrc;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = PSRC/Platform/RustBridge/PSRCMobile.h;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C10000010000000000000003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PSRC/Resources/PSRC.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = 9P8MT5G4P8;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PSRC/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(DERIVED_FILE_DIR)",
+				);
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lpsrc_mobile",
+					"-liconv",
+					"-framework",
+					Security,
+					"-framework",
+					SystemConfiguration,
+					"-framework",
+					CoreFoundation,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.xuasir.psrc;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = PSRC/Platform/RustBridge/PSRCMobile.h;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		C20000010000000000000002 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = APPK2WY8C6;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xuasir.psrcc.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PSRC.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PSRC";
+			};
+			name = Debug;
+		};
+		C20000010000000000000003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = APPK2WY8C6;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xuasir.psrcc.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PSRC.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PSRC";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C00000010000000000000001 /* Build configuration list for PBXProject "PSRC" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C00000010000000000000002 /* Debug */,
+				C00000010000000000000003 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000010000000000000001 /* Build configuration list for PBXNativeTarget "PSRC" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C10000010000000000000002 /* Debug */,
+				C10000010000000000000003 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C20000010000000000000001 /* Build configuration list for PBXNativeTarget "PSRCTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C20000010000000000000002 /* Debug */,
+				C20000010000000000000003 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A00000010000000000000001 /* Project object */;
+}

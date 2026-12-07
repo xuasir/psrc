@@ -1,3 +1,13 @@
+mod clock;
+mod host_address;
+mod protocol_profile;
+mod task;
+pub use protocol_profile::RemotePlayProtocolProfile;
+
+pub use clock::{system_clock, Clock, ClockRef, SystemClock};
+pub use host_address::{HostAddress, HostAddressError};
+pub use task::{BackgroundTask, BackgroundTasks, CancellationToken};
+
 use serde::{Deserialize, Serialize};
 
 /// 应用核心库的最小共享模型，作为后续 Rust 工作区扩展起点。
@@ -111,10 +121,16 @@ impl HostDetail {
 }
 
 /// 主机注册完成后可持久化的关键产物，不包含媒体面或运行时状态。
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct HostRegistrationRecord {
+    #[serde(default)]
+    pub target: Option<HostRegistrationTarget>,
+    #[serde(default)]
+    pub credential_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rp_regist_key: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rp_key: String,
     pub rp_key_type: u32,
     pub server_mac: String,
@@ -126,8 +142,50 @@ pub struct HostRegistrationRecord {
     pub ap_name: Option<String>,
 }
 
-/// 会话建立所需的最小凭据材料，保持纯控制面定义。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostRegistrationTarget {
+    pub profile: RemotePlayProtocolProfile,
+    pub registration_port: u16,
+    pub session_port: u16,
+    /// 配对实际使用的账号，用于关联 PSN 路由时校验身份。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub psn_account_id: Option<String>,
+}
+
+impl HostRegistrationRecord {
+    pub fn public_metadata(&self) -> Self {
+        let mut record = self.clone();
+        use zeroize::Zeroize;
+        record.rp_regist_key.zeroize();
+        record.rp_key.zeroize();
+        if let Some(mut key) = record.ap_key.take() {
+            key.zeroize();
+        }
+        record
+    }
+}
+impl std::fmt::Debug for HostRegistrationRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostRegistrationRecord")
+            .field("credential_ref", &self.credential_ref)
+            .field("server_mac", &self.server_mac)
+            .finish_non_exhaustive()
+    }
+}
+impl Drop for HostRegistrationRecord {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.rp_regist_key.zeroize();
+        self.rp_key.zeroize();
+        if let Some(key) = &mut self.ap_key {
+            key.zeroize();
+        }
+    }
+}
+
+/// 会话建立所需的最小凭据材料，保持纯控制面定义。
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionCredentialMaterial {
     pub rp_regist_key: String,
@@ -135,9 +193,21 @@ pub struct SessionCredentialMaterial {
     pub rp_key_type: u32,
     pub server_mac: String,
 }
+impl std::fmt::Debug for SessionCredentialMaterial {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SessionCredentialMaterial([REDACTED])")
+    }
+}
+impl Drop for SessionCredentialMaterial {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.rp_regist_key.zeroize();
+        self.rp_key.zeroize();
+    }
+}
 
 /// 会话发起请求模型，仅表达 connect 所需控制面字段。
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionLaunchRequest {
     pub host_id: String,
@@ -150,6 +220,17 @@ pub struct SessionLaunchRequest {
     pub ap_key: Option<String>,
     pub ap_name: Option<String>,
     pub created_at: String,
+    #[serde(default)]
+    pub target: Option<HostRegistrationTarget>,
+}
+
+impl std::fmt::Debug for SessionLaunchRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionLaunchRequest")
+            .field("host_id", &self.host_id)
+            .field("credentials", &"[REDACTED]")
+            .finish_non_exhaustive()
+    }
 }
 
 /// 手动主机输入草稿，支持新增与更新。
@@ -177,6 +258,21 @@ pub struct DiscoveredHostDraft {
     pub labels: Vec<String>,
     pub note: Option<String>,
     pub seen_at: String,
+    #[serde(default)]
+    pub protocol_data: HostDiscoveryProtocolData,
+}
+
+/// DDP 事实随观察持久化，供注册选择协议及后续会话使用。
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostDiscoveryProtocolData {
+    pub host_id: Option<String>,
+    pub status_code: Option<u16>,
+    pub protocol_version: Option<String>,
+    pub host_request_port: Option<u16>,
+    pub system_version: Option<String>,
+    pub running_app_title_id: Option<String>,
+    pub running_app_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -184,6 +280,17 @@ pub struct DiscoveredHostDraft {
 pub struct HostDiscoveryStatus {
     pub running: bool,
     pub last_scan_at: Option<String>,
+    #[serde(default)]
+    pub generation: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostWakeupResult {
+    pub host_id: String,
+    pub submitted: bool,
+    pub discovery_generation: u64,
+    pub awaiting_discovery: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -195,6 +302,24 @@ pub struct HostDiscoveryObservation {
     pub last_discovered_at: String,
     pub discovered_address: String,
     pub discovered_state: HostConnectionState,
+    #[serde(default)]
+    pub protocol_data: HostDiscoveryProtocolData,
+}
+
+pub const DISCOVERY_OBSERVATION_TTL_SECONDS: i64 = 15;
+
+impl HostDiscoveryObservation {
+    pub fn is_fresh_at(&self, now: &str) -> bool {
+        let Ok(now) = chrono::DateTime::parse_from_rfc3339(now) else {
+            return false;
+        };
+        let Ok(seen) = chrono::DateTime::parse_from_rfc3339(&self.last_discovered_at) else {
+            return false;
+        };
+        let age = now.signed_duration_since(seen);
+        age >= chrono::Duration::zero()
+            && age <= chrono::Duration::seconds(DISCOVERY_OBSERVATION_TTL_SECONDS)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -245,6 +370,8 @@ pub struct SessionRecoverySnapshot {
 #[serde(rename_all = "camelCase")]
 pub struct SessionSnapshot {
     pub phase: SessionPhase,
+    #[serde(default)]
+    pub control_ready: bool,
     pub active_host_id: Option<String>,
     pub pending_host_id: Option<String>,
     pub registration_host_id: Option<String>,
@@ -280,6 +407,29 @@ pub struct SettingsSnapshot {
     pub window_mode: String,
     pub video_resolution: String,
     pub video_fps: u32,
+    #[serde(default = "default_startup_page")]
+    pub startup_page: String,
+    #[serde(default)]
+    pub streamer_mode: bool,
+    #[serde(default = "default_keep_awake")]
+    pub keep_screen_awake: bool,
+    #[serde(default = "default_disconnect_action")]
+    pub disconnect_action: String,
+    #[serde(default = "default_suspend_action")]
+    pub suspend_action: String,
+}
+fn default_keep_awake() -> bool {
+    true
+}
+fn default_disconnect_action() -> String {
+    "askEveryTime".into()
+}
+fn default_suspend_action() -> String {
+    "pauseOnly".into()
+}
+
+fn default_startup_page() -> String {
+    "hosts".into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

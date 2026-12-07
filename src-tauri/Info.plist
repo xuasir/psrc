@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>NSMicrophoneUsageDescription</key><string>PSRC 使用麦克风向 PlayStation 发送语音。</string>
+  <key>NSLocalNetworkUsageDescription</key><string>PSRC 在局域网发现、配对并连接你的 PlayStation。</string>
+</dict></plist>

@@ -10,3 +10,10 @@ app-core = { path = "../app-core" }
 chrono.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+base64 = "0.22.1"
+psengine-crypto = { path = "../psengine-crypto" }
+psengine-remote = { path = "../psengine-remote" }
+zeroize = "1.8.2"
+
+[dev-dependencies]
+serde_json.workspace = true

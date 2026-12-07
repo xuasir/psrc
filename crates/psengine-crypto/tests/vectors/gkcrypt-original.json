@@ -1,0 +1,232 @@
+{
+  "source": {
+    "repository": "example",
+    "commit": "4a0115e1b3fd3dd98384962b9779dea866122ba5",
+    "date": "2026-12-04",
+    "method": "original test functions and assertions executed by temporary native clang/OpenSSL harness; wrappers capture runtime input/output",
+    "tests": [
+      "test/gkcrypt.c"
+    ]
+  },
+  "events": [
+    {
+      "test": "gkcrypt/ecdh",
+      "kind": "private",
+      "private": "16e75dcbda9855fb6befdd8aa5f16e7f46fde1d2279703601872d84b1538d900",
+      "public": "04f40af135a4889436cee52b5c73a33ec5ad0be0952f57f4f0ed0c80b0beda7ca643789393a5947e9faa3f6795c9aa09a96325dfe850bfc3f1db62a50abfb0fff7",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/ecdh",
+      "kind": "public",
+      "handshake": "fc5d4ba03a353abb6a7fac791b17bb34",
+      "public": "04f40af135a4889436cee52b5c73a33ec5ad0be0952f57f4f0ed0c80b0beda7ca643789393a5947e9faa3f6795c9aa09a96325dfe850bfc3f1db62a50abfb0fff7",
+      "signature": "99b5cbb537180bfc55da437f4476a817c937fe561b8abe0c4112ab71f5a68d29",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/ecdh",
+      "kind": "shared",
+      "peer": "04dfef08bba856f2b44b8a0e4f44203f8e493feed43ce93afe5c64677720157c5910156794ae5f024aad0ccefa14150aabee080b141276ea3ec0d565f46877a3ca",
+      "handshake": "fc5d4ba03a353abb6a7fac791b17bb34",
+      "signature": "13c589e23b728524a99f968003a181305968f1bbb64dc4a76ccef6794ceb2d98",
+      "output": "b81c6146e749738c9630ca13ff71e59b3bf94198d467a5a2bc7804928143ec1d",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/ecdh",
+      "kind": "coverage",
+      "assertions": 6
+    },
+    {
+      "test": "gkcrypt/key_stream",
+      "kind": "derive",
+      "index": 42,
+      "handshake": "83cf931a6aa769a6c4485d19c15ccc52",
+      "shared": "73c8d549c4d9db502ec044ea33648c6ac9f36c41b6a0504fe093defb619b0973",
+      "key": "08816fa2e5558961d5a286d90eec5b8c",
+      "iv": "2ae1bb3d84dc9aa9c352a4cf3ffb8b72",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/key_stream",
+      "kind": "stream",
+      "key": "08816fa2e5558961d5a286d90eec5b8c",
+      "iv": "2ae1bb3d84dc9aa9c352a4cf3ffb8b72",
+      "position": 48,
+      "output": "0f6d89855ba786745ba1fe5c81196cd554c41ccaf6e934a4892698b06212b31a",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/key_stream",
+      "kind": "stream",
+      "key": "08816fa2e5558961d5a286d90eec5b8c",
+      "iv": "2ae1bb3d84dc9aa9c352a4cf3ffb8b72",
+      "position": 4294968352,
+      "output": "14319ff8be0817a4fc28490b1e5f7b7efae914dec6dfe75dd69c753f9462d52c",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/key_stream",
+      "kind": "coverage",
+      "assertions": 4
+    },
+    {
+      "test": "gkcrypt/en_decrypt",
+      "kind": "derive",
+      "index": 42,
+      "handshake": "14f1e6946c5dcea8b7aa4850f64d21ac",
+      "shared": "0ceb7709834d7afc50b8468cc63c1e7c4e4a88934280c128e61ee9d41b8c6936",
+      "key": "277aa51dacd15f0e5412face0dc4636a",
+      "iv": "ef2040c2153c0266321f42bbf450344d",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/en_decrypt",
+      "kind": "stream",
+      "key": "277aa51dacd15f0e5412face0dc4636a",
+      "iv": "ef2040c2153c0266321f42bbf450344d",
+      "position": 48,
+      "output": "05fa846268ea9208dd696815a601e20883f1e3ebd574d3520d08736507a548cf",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/en_decrypt",
+      "kind": "xor",
+      "key": "277aa51dacd15f0e5412face0dc4636a",
+      "iv": "ef2040c2153c0266321f42bbf450344d",
+      "position": 17,
+      "input": "4e619f945d4b8ebd2a154d036acd49569cc75ce3e700179a38d9695345f90cb58c05650f70",
+      "output": "23f48dd8aaf9589bb1944fad2b8daa8d2588faf8b6d417f45f78ecf54e3720b0768107679a",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/en_decrypt",
+      "kind": "xor",
+      "key": "277aa51dacd15f0e5412face0dc4636a",
+      "iv": "ef2040c2153c0266321f42bbf450344d",
+      "position": 17,
+      "input": "4e619f945d4b8ebd2a154d036acd49569cc75ce3e700179a38d9695345f90cb58c05650f70",
+      "output": "23f48dd8aaf9589bb1944fad2b8daa8d2588faf8b6d417f45f78ecf54e3720b0768107679a",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/en_decrypt",
+      "kind": "xor",
+      "key": "277aa51dacd15f0e5412face0dc4636a",
+      "iv": "ef2040c2153c0266321f42bbf450344d",
+      "position": 4294968352,
+      "input": "4e619f945d4b8ebd2a154d036acd49569cc75ce3e700179a38d9695345f90cb58c05650f70",
+      "output": "2b9ee983274408b117f537a0d9c2c6059578b278fd178c52f4179dee3f62e63001614cf4a1",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/en_decrypt",
+      "kind": "xor",
+      "key": "277aa51dacd15f0e5412face0dc4636a",
+      "iv": "ef2040c2153c0266321f42bbf450344d",
+      "position": 4294968352,
+      "input": "4e619f945d4b8ebd2a154d036acd49569cc75ce3e700179a38d9695345f90cb58c05650f70",
+      "output": "2b9ee983274408b117f537a0d9c2c6059578b278fd178c52f4179dee3f62e63001614cf4a1",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/en_decrypt",
+      "kind": "coverage",
+      "assertions": 6
+    },
+    {
+      "test": "gkcrypt/gmac",
+      "kind": "gmac",
+      "iv": "7cc8d0199edfd8c3b50f32ee36336a5a",
+      "base": "00000000000000000000000000000000",
+      "position": 27040,
+      "input": "0300180019000250210500000000000069a000f9f89824da560b74ec6815d31f8543aad3cdb8502e90a4b085f3be9a4797c1ab5fa5fd625c261a54367230c32be02c5a8607f5dc1255b48e175be47f965586f0fb45e2f8e87d5f3a8bb0646c54f68c4ea412a3267f225b1998bad4ad9f5f63af1f978c1749a33071d2b0492c75a289da50fd9b0841982d8c0b9279ae602383ef5cdace71082d0b17625648c5e20f221ddcccc282a68eec1e040c08aaa2806c4fd36fc19b769a58aa2556eff2fd77f0324e83e23025a55af1dfc875a2b62bfdacbc6309a1cc2bf546ef49838f0bc147ac5a002eec1cd00a66b5ee9eadc9642dcb980f43a6e14ce79f2dab9401d7528419",
+      "key": "b64b1e653fbba7ab80b31e5a324decc0",
+      "output": "6f811097",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/gmac",
+      "kind": "gmac",
+      "iv": "7cc8d0199edfd8c3b50f32ee36336a5a",
+      "base": "00000000000000000000000000000000",
+      "position": 4294968352,
+      "input": "0300180019000250210500000000000069a000f9f89824da560b74ec6815d31f8543aad3cdb8502e90a4b085f3be9a4797c1ab5fa5fd625c261a54367230c32be02c5a8607f5dc1255b48e175be47f965586f0fb45e2f8e87d5f3a8bb0646c54f68c4ea412a3267f225b1998bad4ad9f5f63af1f978c1749a33071d2b0492c75a289da50fd9b0841982d8c0b9279ae602383ef5cdace71082d0b17625648c5e20f221ddcccc282a68eec1e040c08aaa2806c4fd36fc19b769a58aa2556eff2fd77f0324e83e23025a55af1dfc875a2b62bfdacbc6309a1cc2bf546ef49838f0bc147ac5a002eec1cd00a66b5ee9eadc9642dcb980f43a6e14ce79f2dab9401d7528419",
+      "key": "18a5ab62d62efef9a2d5983d1c36651a",
+      "output": "4a309810",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/gmac",
+      "kind": "coverage",
+      "assertions": 2
+    },
+    {
+      "test": "gkcrypt/gen_gmac_key",
+      "kind": "gmac_key",
+      "index": 1,
+      "key": "beeba0f03d05707d3ac73cd732b94801",
+      "iv": "e87187e763e0df463dc2024a2cd29c45",
+      "output": "e3db92d9ddd36899aefd9b15e1a6878b"
+    },
+    {
+      "test": "gkcrypt/gen_gmac_key",
+      "kind": "coverage",
+      "assertions": 1
+    },
+    {
+      "test": "gkcrypt/gmac_split",
+      "kind": "gmac",
+      "iv": "b8defca448f04c3fd5940e1c046463b1",
+      "base": "00000000000000000000000000000000",
+      "position": 44528,
+      "input": "02001e00090020080103000000000000adf0024e002c6f3b6c2e4a279c503484ea37c776ab92304361c71dcbc43594cc44e2fa8986475ec201394c9f67b36e354497f428e25112daf52c431c49462c53e3e97661872b7ae32fbb9f4d668a31bc649d060d4add4221733c9721845365537af4577761ae0c7a4290fc6bbb386e52b6e5260fd22af15650dd65149ee3b570675547cd8ec1baf672b1b4111b25d43d19b5f5dd2fefd6d1afb4dc93e53cc3a464b3add3fc238486f7f910df156e0c6e439a633bb53805f94a684afb95949d31fd843143850d8ebb66ca4d3b0a75e5ebded5f88285b2ccdb709ea9e2b0ac760128ea1039b7477882c9a42416c3e51602469207db3ab0d0ddc015dc05c761e57d82d04c1744b4fa28d894c1f4d0b3506a2581987b4967a219b241e5d2df9a4fc960ffb291e85f7767ffc0a17657eb6134578075db03c553f5b3a861df0fb6e6c439a0cde9a632b8ba469c431649659d7187f337e5e0c6df5e4cc5209b16ed132d63792bd0514400448c7c2cc68220caca1f7fea71b7845b8c945b92b6efbe5f083d05b2fbcb5a01d416718d9ef58dae804090feef5da474f3e34a9a678ba6b55918614f425f2b7439a8305d8df1ad254f41ca27da07754946d781aa2761569c294090220acd3a7bb48596078013123f2527a0f626bdd1b095bd26ba49a6810731d3e125daab71b9651d13ab825295b362a64848b8d8552698a1c957661cacb1c75ffa44c6d819018d411fc70f891def349a68778c",
+      "key": "35958187ebcb63549000d7d5bdf4c5f4",
+      "output": "d66a07b7",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/gmac_split",
+      "kind": "gmac",
+      "iv": "b8defca448f04c3fd5940e1c046463b1",
+      "base": "00000000000000000000000000000000",
+      "position": 4294968352,
+      "input": "02001e00090020080103000000000000adf0024e002c6f3b6c2e4a279c503484ea37c776ab92304361c71dcbc43594cc44e2fa8986475ec201394c9f67b36e354497f428e25112daf52c431c49462c53e3e97661872b7ae32fbb9f4d668a31bc649d060d4add4221733c9721845365537af4577761ae0c7a4290fc6bbb386e52b6e5260fd22af15650dd65149ee3b570675547cd8ec1baf672b1b4111b25d43d19b5f5dd2fefd6d1afb4dc93e53cc3a464b3add3fc238486f7f910df156e0c6e439a633bb53805f94a684afb95949d31fd843143850d8ebb66ca4d3b0a75e5ebded5f88285b2ccdb709ea9e2b0ac760128ea1039b7477882c9a42416c3e51602469207db3ab0d0ddc015dc05c761e57d82d04c1744b4fa28d894c1f4d0b3506a2581987b4967a219b241e5d2df9a4fc960ffb291e85f7767ffc0a17657eb6134578075db03c553f5b3a861df0fb6e6c439a0cde9a632b8ba469c431649659d7187f337e5e0c6df5e4cc5209b16ed132d63792bd0514400448c7c2cc68220caca1f7fea71b7845b8c945b92b6efbe5f083d05b2fbcb5a01d416718d9ef58dae804090feef5da474f3e34a9a678ba6b55918614f425f2b7439a8305d8df1ad254f41ca27da07754946d781aa2761569c294090220acd3a7bb48596078013123f2527a0f626bdd1b095bd26ba49a6810731d3e125daab71b9651d13ab825295b362a64848b8d8552698a1c957661cacb1c75ffa44c6d819018d411fc70f891def349a68778c",
+      "key": "058bb4e6700c7102491032e7399e327d",
+      "output": "f017953c",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/gmac_split",
+      "kind": "coverage",
+      "assertions": 2
+    },
+    {
+      "test": "gkcrypt/gmac_multiple_of_key_refresh",
+      "kind": "derive",
+      "index": 3,
+      "handshake": "7058375091ead1377158ecb30bea2387",
+      "shared": "3c3af0ecd6331bb16d244f4819de063dc70eac9570ac249286a724d07a375552",
+      "key": "9809a10302ed3ec693395cc3e0d4710e",
+      "iv": "8e120196683094a142e851f3015529fe",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/gmac_multiple_of_key_refresh",
+      "kind": "gmac",
+      "iv": "8e120196683094a142e851f3015529fe",
+      "base": "f5d5d1954dd540565af364b9b697e1b5",
+      "position": 7020000,
+      "input": "0311a411a5000250210500000000006b1de00083f1c47971e4677cccb792078bba8a08d662f5075d4a2014b3e70e5c77fd6d60a3c548a9c061f984f63762acbc1f5de44090547137ab337eaaa5f4c40903f4b6a12f022753c6a5b19c8fb469d65c7f795f1447cca88b37f7776d01f45b59ca96730a20f37ad1d27ffeb666f4db10aff307ee498aa1a573d823830e0c0c3a49dcd80cc8e4b6f23c6d256a7da01c3a8e0f3f2547118967c4f9acc7e29374c6fbdd4857ae53e2f4178062f309d8d47a466b08769c2981914e57af70b63278989e85f2e36915afd432540fd4a2fcf536dc0645f406a3382102fdf05175eab1f68e3935fd7574adbc3efbee7d0f2d76befdee",
+      "key": "76209c043c6b2b18724f55e5e00349c9",
+      "output": "20cca5f1",
+      "error": 0
+    },
+    {
+      "test": "gkcrypt/gmac_multiple_of_key_refresh",
+      "kind": "coverage",
+      "assertions": 1
+    }
+  ]
+}

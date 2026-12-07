@@ -56,6 +56,7 @@ mod tests {
         interrupted: bool,
     ) -> app_core::SessionSnapshot {
         app_core::SessionSnapshot {
+            control_ready: false,
             phase,
             active_host_id: active_host_id.map(str::to_string),
             pending_host_id: None,

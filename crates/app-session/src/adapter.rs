@@ -15,19 +15,52 @@ pub trait RegistrationRecordSink: Send + Sync {
         &self,
         host_id: &str,
         record: &app_core::HostRegistrationRecord,
-    ) -> Result<(), SessionError>;
+    ) -> Result<app_core::HostRegistrationRecord, SessionError>;
+    fn persist_registration_record_cancellable(
+        &self,
+        host_id: &str,
+        record: &app_core::HostRegistrationRecord,
+        cancellation: &app_core::CancellationToken,
+    ) -> Result<app_core::HostRegistrationRecord, SessionError> {
+        if cancellation.is_cancelled() {
+            return Err(SessionError::RegistrationCancelled);
+        }
+        self.persist_registration_record(host_id, record)
+    }
+    fn resolve_registration_record(
+        &self,
+        record: &app_core::HostRegistrationRecord,
+    ) -> Result<app_core::HostRegistrationRecord, SessionError> {
+        if record.credential_ref.is_some() {
+            return Err(SessionError::Unavailable);
+        }
+        Ok(record.clone())
+    }
 }
 
 #[derive(Default)]
 pub struct NoopRegistrationRecordSink;
 
-impl RegistrationRecordSink for NoopRegistrationRecordSink {
+pub(crate) struct UnavailableRegistrationRecordSink;
+impl RegistrationRecordSink for UnavailableRegistrationRecordSink {
     fn persist_registration_record(
         &self,
         _host_id: &str,
         _record: &app_core::HostRegistrationRecord,
-    ) -> Result<(), SessionError> {
-        Ok(())
+    ) -> Result<app_core::HostRegistrationRecord, SessionError> {
+        Err(SessionError::RegistrationStorage(
+            "需要装配凭据保存端口".into(),
+        ))
+    }
+}
+
+impl RegistrationRecordSink for NoopRegistrationRecordSink {
+    fn persist_registration_record(
+        &self,
+        _host_id: &str,
+        record: &app_core::HostRegistrationRecord,
+    ) -> Result<app_core::HostRegistrationRecord, SessionError> {
+        Ok(record.clone())
     }
 }
 
@@ -210,12 +243,14 @@ impl SessionAdapterExt for StubSessionAdapter {
             name: format!("stub-{trimmed}"),
             address: Some("127.0.0.1".to_string()),
             kind: app_core::HostKind::Registered,
-            platform: app_core::HostPlatform::Unknown,
+            platform: app_core::HostPlatform::Ps5,
             state: app_core::HostConnectionState::Ready,
             capabilities: vec![app_core::HostCapability::Streaming],
             labels: Vec::new(),
             registered_at: Some("2026-03-27T00:00:00Z".to_string()),
             registration_record: Some(app_core::HostRegistrationRecord {
+                target: None,
+                credential_ref: None,
                 rp_regist_key: "00112233445566778899aabbccddeeff".to_string(),
                 rp_key: "445566778899aabbccddeeff00112233".to_string(),
                 rp_key_type: 5,
