@@ -46,8 +46,7 @@ struct HostListView: View {
                     maxWidth: isWide ? 940 : PSLayoutPolicy.readableDetailMaxWidth,
                     refreshAction: { await hostStore.refreshAllSources() }
                 ) {
-                    // 首页隐藏局域网扫描不可用错误（蜂窝/异地环境下属常态），仅保留 PSN 等异常恢复；局域网排障留在添加向导内。
-                    AppGroupedRequestState(items: hostRequestItems(hostStore, includeLANFailure: false))
+                    AppGroupedRequestState(items: [hostPSNRequestItem(hostStore)])
 
                     if !hostStore.accountStore.hasIdentity && !dismissedLoginHint {
                         HStack(alignment: .center, spacing: 10) {
@@ -85,26 +84,20 @@ struct HostListView: View {
                             focalHeroCard(for: focal, isWide: isWide)
                         }
 
-                        // 多台已保存主机：宽屏双列网格，窄屏单列，右侧箭头收进整卡内部
                         if hostStore.visibleHosts.count > 1 {
+                            // 窄屏保留下一张卡片的一角，提示可以横滑。
+                            let reservedWidth = 2 * (PSLayoutPolicy.pageInset + PSLayoutPolicy.groupSpacing)
+                            let cardWidth = min(320, max(0, proxy.size.width - reservedWidth))
                             PSSettingsForm(title: psLocalizedString("host.all_consoles")) {
-                                if isWide {
-                                    let columns = [
-                                        GridItem(.flexible(), spacing: 14),
-                                        GridItem(.flexible(), spacing: 14)
-                                    ]
-                                    LazyVGrid(columns: columns, spacing: 14) {
+                                ScrollView(.horizontal) {
+                                    HStack(alignment: .top, spacing: PSLayoutPolicy.groupSpacing) {
                                         ForEach(hostStore.visibleHosts) { host in
-                                            savedHostRow(host)
-                                        }
-                                    }
-                                } else {
-                                    VStack(spacing: 12) {
-                                        ForEach(hostStore.visibleHosts) { host in
-                                            savedHostRow(host)
+                                            savedHostCard(host)
+                                                .frame(width: cardWidth)
                                         }
                                     }
                                 }
+                                .scrollIndicators(.hidden)
                             }
                         }
 
@@ -374,7 +367,7 @@ struct HostListView: View {
         .psBrandHeroSurface(radius: PSLayoutPolicy.heroRadius)
     }
 
-    private func savedHostRow(_ host: PSConsoleHost) -> some View {
+    private func savedHostCard(_ host: PSConsoleHost) -> some View {
         let isSelected = host.id == focalHost?.id
         return HStack(spacing: 8) {
             Button {
@@ -442,31 +435,18 @@ struct HostListView: View {
     }
 }
 
-@MainActor func hostRequestItems(
-    _ store: PSRCHostStore,
-    includeLANFailure: Bool = true,
-    recovery: (@MainActor @Sendable (String) -> Void)? = nil
-) -> [AppRequestSourceItem] {
-    var items: [AppRequestSourceItem] = []
-    if includeLANFailure {
-        items.append(
-            AppRequestSourceItem(id: "lan", title: psLocalizedString("host.route.lan"), status: store.lanDiscoveryStatus, silentLoading: true, action: {
-                if let recovery { recovery("lan") }
-                else { Task { await store.refreshLANDiscovery() } }
-            })
-        )
+@MainActor func hostPSNRequestItem(_ store: PSRCHostStore) -> AppRequestSourceItem {
+    AppRequestSourceItem(id: "psn", title: "PSN", status: store.psnSyncStatus, silentLoading: true) {
+        if store.accountStore.errorKey == "account.error.authorization" {
+            store.accountStore.startAuthorization()
+        } else {
+            Task { await store.refreshPSNRemoteHosts() }
+        }
     }
-    items.append(
-        AppRequestSourceItem(id: "psn", title: "PSN", status: store.psnSyncStatus, silentLoading: true, action: {
-            if let recovery { recovery("psn"); return }
-            if store.accountStore.errorKey == "account.error.authorization" { store.accountStore.startAuthorization() }
-            else { Task { await store.refreshPSNRemoteHosts() } }
-        })
-    )
-    return items
 }
 struct HostSummaryCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.psIsCompactWidth) private var isCompactWidth
     let host: PSConsoleHost
     var isHero: Bool = false
     var isSelected: Bool = false
@@ -509,7 +489,7 @@ struct HostSummaryCard: View {
                 }
             }
         }
-        .padding(isHero ? 22 : 16)
+        .padding(isHero ? (showsSurface ? 22 : 0) : 16)
         .background {
             if showsSurface {
                 if isHero {
@@ -527,10 +507,13 @@ struct HostSummaryCard: View {
             model: host.model,
             powerState: host.powerState,
             isRegistered: host.isRegistered,
-            compact: !isHero,
+            compact: !isHero || isCompactWidth,
             showsShadow: isHero
         )
-        .frame(width: isHero ? 112 : 56, height: isHero ? 142 : 76)
+        .frame(
+            width: isHero && !isCompactWidth ? 112 : 56,
+            height: isHero && !isCompactWidth ? 142 : 76
+        )
     }
 
     private var chevron: some View {
@@ -543,9 +526,10 @@ struct HostSummaryCard: View {
     private var facts: some View {
         VStack(alignment: .leading, spacing: 5) {
             if isHero {
-                HStack(spacing: 10) {
-                    PSEyebrow(text: host.model.badgeText)
-                    PSHostStatusBadge(powerState: host.powerState, isRegistered: host.isRegistered)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { modelAndStatus }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 5) { modelAndStatus }
                 }
             } else {
                 Text(host.model.badgeText)
@@ -578,11 +562,26 @@ struct HostSummaryCard: View {
                     .lineLimit(1)
             }
 
-            Text(psLocalizedString(host.isRegistered ? "host.paired" : "host.pending_pairing") + " · " + psLocalizedString(host.routeLabelKey))
-                .psFont(.caption)
-                .foregroundStyle(PSThemePalette.textSecondary)
+            if isHero {
+                if host.isRegistered {
+                    Text(psLocalizedString("host.paired"))
+                        .psFont(.caption)
+                        .foregroundStyle(PSThemePalette.textSecondary)
+                }
+            } else {
+                Text(psLocalizedString(host.isRegistered ? "host.paired" : "host.pending_pairing") + " · " + psLocalizedString(host.routeLabelKey))
+                    .psFont(.caption)
+                    .foregroundStyle(PSThemePalette.textSecondary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var modelAndStatus: some View {
+        Group {
+            PSEyebrow(text: host.model.badgeText)
+            PSHostStatusBadge(powerState: host.powerState, isRegistered: host.isRegistered)
+        }
     }
 }
 
@@ -591,6 +590,22 @@ private enum PSHostRouteChoice: String, Identifiable, Hashable {
     case direct
     case psn
     var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .automatic: psLocalizedString("host.route.automatic")
+        case .direct: psLocalizedString("host.route.direct")
+        case .psn: "PSN"
+        }
+    }
+
+    var connectionRoute: PSStreamConnectionRoute {
+        switch self {
+        case .automatic: .automatic
+        case .direct: .direct
+        case .psn: .psn
+        }
+    }
 }
 
 private struct PSDirectAddressChoice: Identifiable, Hashable {
@@ -599,9 +614,11 @@ private struct PSDirectAddressChoice: Identifiable, Hashable {
     let label: String
 }
 
-/// 主机详情子页：只读舞台 + 胶囊分段连接方式 + 状态事实卡 + 独立管理子页入口（零平铺输入框、零 PIN 弹窗）。
+/// 主机、串流设置与连接操作共用一张卡片，管理入口留在下方。
 struct HostDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.psIsCompactWidth) private var isCompactWidth
     let hostID: String
     @Bindable var hostStore: PSRCHostStore
     @Bindable var settingsStore: PSRCSettingsStore
@@ -630,119 +647,8 @@ struct HostDetailView: View {
     var body: some View {
         PSPageScroll(spacing: 22, maxWidth: PSLayoutPolicy.readableDetailMaxWidth, includesBottomClearance: false) {
             if let host {
-                let availableRoutes: [PSHostRouteChoice] = {
-                    var result: [PSHostRouteChoice] = [.automatic]
-                    if host.hasDirectRoute { result.append(.direct) }
-                    if host.hasPSNRoute { result.append(.psn) }
-                    return result
-                }()
                 let addresses = directChoices(for: host)
-
-                // 一体化详情舞台：硬件信息 + 连接方式分段 + 主操作收进同一张 Hero 卡片
-                VStack(alignment: .leading, spacing: 16) {
-                    HostSummaryCard(
-                        host: host,
-                        isHero: true,
-                        showsSurface: false,
-                        streamerMode: settingsStore.general.streamerMode
-                    )
-                    .padding(-6)
-
-                    if availableRoutes.count > 1 {
-                        PSSegmentedFilter(options: availableRoutes, selection: $routeChoice) { choice in
-                            switch choice {
-                            case .automatic: return psLocalizedString("host.route.automatic")
-                            case .direct: return psLocalizedString("host.route.direct")
-                            case .psn: return "PSN"
-                            }
-                        }
-                    }
-
-                    if routeChoice == .direct && addresses.count > 1 {
-                        let binding = Binding<PSDirectAddressChoice>(
-                            get: { addresses.first { $0.value == selectedDirectAddress } ?? addresses[0] },
-                            set: { selectedDirectAddress = $0.value }
-                        )
-                        PSSettingsPicker(
-                            title: psLocalizedString("host.address"),
-                            systemImage: "network",
-                            options: addresses,
-                            selection: binding
-                        ) { $0.label }
-                    }
-
-                    if !host.isRegistered {
-                        Button(psLocalizedString("host.pair")) { onNavigate(.add(hostID)) }
-                            .buttonStyle(PSPrimaryButtonStyle())
-                    } else {
-                        Button(psLocalizedString(host.primaryActionKind == .wakeAndConnect ? "host.wake_connect" : "host.connect")) {
-                            connect(host)
-                        }
-                        .buttonStyle(PSPrimaryButtonStyle())
-                        .disabled(streamStore.isPresentingSession || !hostStore.supportsStreaming || !(host.hasDirectRoute || host.hasPSNRoute))
-
-                        if !hostStore.supportsStreaming {
-                            Text(psLocalizedString("host.streaming_pending"))
-                                .psFont(.caption)
-                                .foregroundStyle(PSThemePalette.textSecondary)
-                        }
-                    }
-                }
-                .padding(20)
-                .psBrandHeroSurface(radius: PSLayoutPolicy.heroRadius)
-
-                // 状态与异地准备只读事实卡
-                PSSettingsForm(title: psLocalizedString("host.remote_preparation")) {
-                    PSFactGroup {
-                        PSSettingsFact(
-                            label: psLocalizedString("host.pairing"),
-                            value: psLocalizedString(host.isRegistered ? "host.paired" : "host.pending_pairing"),
-                            valueTone: host.isRegistered ? .success : .info
-                        )
-                        if let preferred = host.preferredDirectAddress {
-                            PSSettingsFact(
-                                label: psLocalizedString("host.address"),
-                                value: masked(preferred),
-                                monospacedDigits: true
-                            )
-                        }
-                        if let seen = host.hasFreshLAN ? host.lastSeenAt : nil {
-                            PSSettingsFact(
-                                label: psLocalizedString("host.last_seen"),
-                                value: seen.formatted(date: .omitted, time: .shortened),
-                                monospacedDigits: true
-                            )
-                        }
-                        PSSettingsFact(
-                            label: psLocalizedString("account.title"),
-                            value: psLocalizedString(hostStore.accountStore.hasIdentity ? "account.signed_in" : "remote.status.signed_out")
-                        )
-                        PSSettingsFact(
-                            label: psLocalizedString("host.psn_identification"),
-                            value: psLocalizedString(
-                                host.hasPSNRoute && (host.psnAccountID ?? host.pairingAccountID) == hostStore.psnAccount.accountIDBase64
-                                    ? "host.identified"
-                                    : "host.pending_identification"
-                            )
-                        )
-                    }
-                    PSInlineHint(text: psLocalizedString("host.rest_mode_help"))
-                    if !hostStore.accountStore.hasIdentity {
-                        Button(psLocalizedString("account.sign_in")) {
-                            hostStore.accountStore.startAuthorization()
-                        }
-                        .buttonStyle(PSSecondaryButtonStyle())
-                    }
-                    if host.hasPSNRoute {
-                        PSInlineHint(
-                            text: psLocalizedString(
-                                host.model.isPS5Family
-                                    ? (host.isRegistered ? "host.remote.stream_preparation" : "host.remote.help")
-                                    : "host.remote.primary_ps4"
-                            )
-                        )
-                    }
-                }
+                connectionCard(for: host, addresses: addresses)
 
                 // 管理与维护：收进分组轻容器（常规维护与危险操作分层）
                 PSSettingsForm(title: psLocalizedString("host.management")) {
@@ -770,13 +676,12 @@ struct HostDetailView: View {
                             ) {
                                 onNavigate(.pin(hostID))
                             }
-                        }
-
-                        PSSettingsNavigationLink(
-                            title: psLocalizedString(host.isRegistered ? "host.pair.retry" : "host.pair"),
-                            systemImage: "arrow.triangle.2.circlepath"
-                        ) {
-                            onNavigate(.add(hostID))
+                            PSSettingsNavigationLink(
+                                title: psLocalizedString("host.pair.retry"),
+                                systemImage: "arrow.triangle.2.circlepath"
+                            ) {
+                                onNavigate(.add(hostID))
+                            }
                         }
                     }
 
@@ -800,11 +705,6 @@ struct HostDetailView: View {
         }
         .psPageToolbar(title: host.map { PSRCHostStore.maskedName($0.nickname, model: $0.model, enabled: settingsStore.general.streamerMode) } ?? psLocalizedString("tab.hosts"), showsBack: true)
         .psThemeCanvas()
-        .onAppear {
-            if let host {
-                selectedDirectAddress = host.preferredDirectAddress ?? ""
-            }
-        }
         .confirmationDialog(psLocalizedString("hosts.delete.confirm_title"), isPresented: $confirmsDeletion, titleVisibility: .visible) {
             Button(psLocalizedString("hosts.action.delete"), role: .destructive) {
                 hostStore.deleteHost(id: hostID)
@@ -815,32 +715,151 @@ struct HostDetailView: View {
         }
     }
 
+    private func connectionCard(for host: PSConsoleHost, addresses: [PSDirectAddressChoice]) -> some View {
+        let availableRoutes: [PSHostRouteChoice] = [.automatic]
+            + (host.hasDirectRoute ? [.direct] : [])
+            + (host.hasPSNRoute ? [.psn] : [])
+        let selection = Binding(
+            get: { availableRoutes.contains(routeChoice) ? routeChoice : .automatic },
+            set: { routeChoice = $0 }
+        )
+        let route = selection.wrappedValue.connectionRoute
+        let hasRoute = host.hasDirectRoute || host.hasPSNRoute
+        let usesPSN = hasRoute && route.usesPSN(for: host)
+        let needsPSNLogin = usesPSN && !hostStore.accountStore.hasIdentity
+        let address = addresses.first { $0.value == selectedDirectAddress }
+            ?? addresses.first { $0.value == host.preferredDirectAddress }
+            ?? addresses.first
+        let profile = usesPSN ? (host.model.isPS5Family ? .ps5 : .ps4) : host.videoTarget
+        let video = settingsStore.videoConfig(for: profile)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HostSummaryCard(
+                host: host,
+                isHero: true,
+                showsSurface: false,
+                streamerMode: settingsStore.general.streamerMode
+            )
+
+            Rectangle()
+                .fill(PSThemePalette.border)
+                .frame(height: 0.5)
+                .accessibilityHidden(true)
+
+            if availableRoutes.count > 1 {
+                if isCompactWidth || dynamicTypeSize.isAccessibilitySize {
+                    PSSettingsPicker(
+                        title: psLocalizedString("host.connection_methods"),
+                        options: availableRoutes,
+                        selection: selection,
+                        optionLabel: \.label
+                    )
+                } else {
+                    PSSegmentedFilter(options: availableRoutes, selection: selection, label: \.label)
+                }
+            }
+
+            VStack(spacing: 2) {
+                if usesPSN {
+                    let accountMatches = (host.psnAccountID ?? host.pairingAccountID) == hostStore.psnAccount.accountIDBase64
+                    let statusKey = needsPSNLogin ? "remote.status.signed_out" : (accountMatches ? "host.identified" : "host.pending_identification")
+                    PSSettingsFact(label: "PSN", value: psLocalizedString(statusKey))
+                } else {
+                    if route == .direct, let address, addresses.count > 1 {
+                        PSSettingsPicker(
+                            title: psLocalizedString("host.address"),
+                            options: addresses,
+                            selection: Binding(
+                                get: { addresses.first { $0.value == selectedDirectAddress } ?? address },
+                                set: { selectedDirectAddress = $0.value }
+                            ),
+                            optionLabel: \.label
+                        )
+                    } else if let currentAddress = route == .direct ? address?.value : host.preferredDirectAddress {
+                        PSSettingsFact(label: psLocalizedString("host.address"), value: masked(currentAddress), monospacedDigits: true)
+                    }
+                    if host.hasFreshLAN {
+                        PSSettingsFact(
+                            label: psLocalizedString("host.last_seen"),
+                            value: host.lastSeenAt.formatted(date: .omitted, time: .shortened),
+                            monospacedDigits: true
+                        )
+                    }
+                }
+            }
+
+            if host.isRegistered && hasRoute && hostStore.supportsStreaming {
+                streamSummary(video)
+            }
+
+            if !host.isRegistered {
+                Button(psLocalizedString("host.pair")) { onNavigate(.add(hostID)) }
+                    .buttonStyle(PSPrimaryButtonStyle())
+            } else if needsPSNLogin && hostStore.supportsStreaming {
+                Button(psLocalizedString("account.sign_in")) { hostStore.accountStore.startAuthorization() }
+                    .buttonStyle(PSPrimaryButtonStyle())
+            } else {
+                let wakesHost = !usesPSN && host.primaryActionKind == .wakeAndConnect
+                Button(psLocalizedString(wakesHost ? "host.wake_connect" : "host.connect")) {
+                    connect(host, route: route, address: address?.value, video: video)
+                }
+                .buttonStyle(PSPrimaryButtonStyle())
+                .disabled(streamStore.isPresentingSession || !hostStore.supportsStreaming || !hasRoute)
+            }
+
+            if let hint = connectionHintKey(for: host, hasRoute: hasRoute, usesPSN: usesPSN, needsPSNLogin: needsPSNLogin) {
+                PSInlineHint(text: psLocalizedString(hint))
+            }
+        }
+        .padding(20)
+        .psBrandHeroSurface(radius: PSLayoutPolicy.heroRadius)
+    }
+
+    private func streamSummary(_ video: PSVideoTargetConfig) -> some View {
+        let audioOnly = settingsStore.activeProfile.audioNetwork.avMode == .audioOnly
+        let bitrate = video.bitrateMbps.formatted(.number.precision(.fractionLength(0...1)))
+        let summary = "\(video.resolution.rawValue) · \(video.fps.rawValue) FPS · \(video.codec.rawValue) · \(bitrate) Mbps"
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(psLocalizedString("host.stream_settings"))
+                .psFont(.caption)
+                .foregroundStyle(PSThemePalette.textSecondary)
+            Text(verbatim: audioOnly ? psLocalizedString("audio.mode.audio_only") : summary)
+                .psFont(.subheadline, weight: .semibold, monospacedDigits: true)
+                .foregroundStyle(PSThemePalette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func connectionHintKey(for host: PSConsoleHost, hasRoute: Bool, usesPSN: Bool, needsPSNLogin: Bool) -> String? {
+        guard host.isRegistered else { return nil }
+        if !hostStore.supportsStreaming { return "host.streaming_pending" }
+        if !hasRoute {
+            return host.psnRemotePlayEnabled == false && host.psnDUID != nil
+                ? "host.remote.enable_remote_play"
+                : "host.addresses.empty"
+        }
+        if needsPSNLogin { return nil }
+        if usesPSN && !host.model.isPS5Family { return "host.remote.primary_ps4" }
+        return host.powerState == .standby ? "host.rest_mode_help" : nil
+    }
+
     private func masked(_ value: String) -> String {
         PSRCHostStore.maskSensitive(value, enabled: settingsStore.general.streamerMode)
     }
 
-    private func connect(_ host: PSConsoleHost) {
+    private func connect(_ host: PSConsoleHost, route: PSStreamConnectionRoute, address: String?, video: PSVideoTargetConfig) {
         var target = host
-        if routeChoice == .direct && !selectedDirectAddress.isEmpty {
-            target.ipAddress = selectedDirectAddress
-        }
+        if route == .direct, let address { target.ipAddress = address }
         Task {
             target.loginPin = hostStore.consoleLoginPin(for: target.id)
-            let profile: PSStreamTargetProfile = routeChoice == .psn
-                ? (target.model.isPS5Family ? .ps5 : .ps4)
-                : target.videoTarget
-            let connectionRoute: PSStreamConnectionRoute = switch routeChoice {
-            case .automatic: .automatic
-            case .direct: .direct
-            case .psn: .psn
-            }
             await streamStore.startSession(
                 for: target,
-                videoConfig: settingsStore.videoConfig(for: profile),
+                videoConfig: video,
                 audioConfig: settingsStore.activeProfile.audioNetwork,
                 preferredTouchMode: controllerStore.preferences.touchOverlayMode,
                 accountStore: hostStore.accountStore,
-                connectionRoute: connectionRoute
+                connectionRoute: route
             )
         }
     }

@@ -41,20 +41,18 @@ extension View {
 }
 
 struct PSPageScroll<Content: View>: View {
-    @Environment(\.psUsesSideNavigation) private var usesSideNavigation
+    @Environment(\.psShowsPrimaryNavigation) private var showsPrimaryNavigation
     var spacing: CGFloat = PSLayoutPolicy.sectionSpacing
     var maxWidth: CGFloat = PSLayoutPolicy.contentMaximumWidth
     var includesBottomClearance: Bool = true
     var usesLazyLayout: Bool = true
+    var scrollResetTrigger: Int? = nil
     var refreshAction: (@MainActor () async -> Void)? = nil
     @ViewBuilder var content: () -> Content
 
     @State private var isPullRefreshing = false
-
+    @State private var scrollPosition = ScrollPosition(edge: .top)
     var body: some View {
-        let bottomClearance = (includesBottomClearance && !usesSideNavigation)
-            ? PSLayoutPolicy.floatingNavigationClearance
-            : 0
         Group {
             if let refreshAction {
                 scrollBody
@@ -73,7 +71,7 @@ struct PSPageScroll<Content: View>: View {
         .scrollIndicators(.hidden)
         .contentMargins(
             .bottom,
-            bottomClearance,
+            includesBottomClearance && showsPrimaryNavigation ? PSLayoutPolicy.floatingNavigationClearance : 0,
             for: .scrollContent
         )
     }
@@ -86,6 +84,11 @@ struct PSPageScroll<Content: View>: View {
             .padding(.bottom, PSLayoutPolicy.pageInset)
             .frame(maxWidth: maxWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
+        }
+        .scrollPosition($scrollPosition)
+        .onChange(of: scrollResetTrigger) { _, _ in
+            // 切步骤或切筛选时显式回到顶部边缘，避免复用 UIScrollView 残留旧滚动偏移。
+            scrollPosition.scrollTo(edge: .top)
         }
     }
 

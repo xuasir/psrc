@@ -104,6 +104,7 @@ struct PSStreamingControlsOverlay: View {
                         streamStore.cycleTouchOverlayMode()
                         showToast(touchModeShortLabel(streamStore.touchOverlayMode))
                     }
+                    touchLayoutMenu
                     dockButton(systemName: "hand.draw", label: psLocalizedString("controller.layout.title")) {
                         controllerStore.resetVirtualInput()
                         showsLayoutEditor = true
@@ -192,6 +193,33 @@ struct PSStreamingControlsOverlay: View {
         .padding(4)
         .frame(width: 52, height: height)
         .psSurface(radius: PSLayoutPolicy.cardRadius, prominent: true, forceDark: true)
+    }
+
+    private var touchLayoutMenu: some View {
+        let selected = controllerStore.preferences.gamepadStyle
+        return Menu {
+            ForEach(PSVirtualGamepadStyle.allCases) { style in
+                let title = psLocalizedString(style.titleKey)
+                Button {
+                    if selected != style { controllerStore.preferences.gamepadStyle = style }
+                    if streamStore.touchOverlayMode != .fullGamepad { streamStore.touchOverlayMode = .fullGamepad }
+                    showToast(title)
+                } label: {
+                    if style == selected { Label(title, systemImage: "checkmark") }
+                    else { Text(title) }
+                }
+            }
+        } label: {
+            Image(systemName: "square.grid.2x2")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(PSThemePalette.darkTextPrimary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(psLocalizedString("controller.layout.style"))
+        .accessibilityValue(psLocalizedString(selected.titleKey))
+        .accessibilityIdentifier("stream-touch-layout")
     }
 
     // MARK: - 右侧 52pt 极窄诊断与收起轨道

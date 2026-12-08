@@ -77,6 +77,36 @@ pub fn predicted_ports(
         })
         .collect()
 }
+pub(crate) fn needs_port_guessing(
+    local: SocketAddr,
+    mapped: SocketAddr,
+    allocation: PortAllocation,
+    force: bool,
+    public_mapping: bool,
+) -> bool {
+    local.is_ipv4()
+        && mapped.is_ipv4()
+        && usable(mapped)
+        && !public_mapping
+        && (allocation == PortAllocation::Random
+            || force
+                && matches!(allocation, PortAllocation::Stable | PortAllocation::Unknown)
+                && local.port() != mapped.port())
+}
+pub fn neighboring_ports(base: SocketAddr, count: usize) -> Vec<SocketAddr> {
+    // 以实测端口为中心交替向两侧公告；循环保持在非特权端口范围。
+    (0..count.min(crate::signaling::MAX_CANDIDATES - 2))
+        .map(|index| {
+            let delta = if index % 2 == 1 {
+                (index as i64 + 1) / 2
+            } else {
+                -(index as i64 / 2)
+            };
+            let port = (base.port() as i64 - 1024 + delta).rem_euclid(64512) + 1024;
+            SocketAddr::new(base.ip(), port as u16)
+        })
+        .collect()
+}
 pub(crate) fn usable(address: SocketAddr) -> bool {
     address.port() != 0
         && !address.ip().is_unspecified()

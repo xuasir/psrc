@@ -236,7 +236,7 @@ extension View {
     }
 }
 
-// MARK: - 自适应二级导航（iPhone 独立玻璃行 / iPad >= 900pt 220pt 侧栏，对齐 xbxrc）
+// MARK: - 自适应二级导航（窄屏列表 / 宽屏 220pt 侧栏）
 
 protocol PSSecondaryRoute: Hashable, Identifiable, CaseIterable, Sendable {
     var titleKey: String { get }
@@ -246,7 +246,7 @@ protocol PSSecondaryRoute: Hashable, Identifiable, CaseIterable, Sendable {
 
 struct AdaptiveSectionNavigation<Route: PSSecondaryRoute, Header: View, WideHeader: View, Detail: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.psUsesSideNavigation) private var usesSideNavigation
+    @Environment(\.psShowsPrimaryNavigation) private var showsPrimaryNavigation
 
     let pageTitle: String
     let routes: [Route]
@@ -255,11 +255,11 @@ struct AdaptiveSectionNavigation<Route: PSSecondaryRoute, Header: View, WideHead
     var compactRows: Bool = false
     var routeGroups: [[Route]]? = nil
     var groupTitles: [String] = []
-    var showsRouteList: Bool = true
+    var showsNarrowRouteList: Bool = true
     var externalRouteRequest: Binding<Route?> = .constant(nil)
     @ViewBuilder var header: () -> Header
     @ViewBuilder var wideHeader: () -> WideHeader
-    @ViewBuilder var detail: (Route) -> Detail
+    @ViewBuilder var detail: (Route, Bool) -> Detail
 
     @State private var pushedPath: [Route] = []
 
@@ -271,11 +271,11 @@ struct AdaptiveSectionNavigation<Route: PSSecondaryRoute, Header: View, WideHead
         compactRows: Bool = false,
         routeGroups: [[Route]]? = nil,
         groupTitles: [String] = [],
-        showsRouteList: Bool = true,
+        showsNarrowRouteList: Bool = true,
         externalRouteRequest: Binding<Route?> = .constant(nil),
         @ViewBuilder header: @escaping () -> Header,
         @ViewBuilder wideHeader: @escaping () -> WideHeader,
-        @ViewBuilder detail: @escaping (Route) -> Detail
+        @ViewBuilder detail: @escaping (Route, Bool) -> Detail
     ) {
         self.pageTitle = pageTitle
         self.routes = routes
@@ -284,7 +284,7 @@ struct AdaptiveSectionNavigation<Route: PSSecondaryRoute, Header: View, WideHead
         self.compactRows = compactRows
         self.routeGroups = routeGroups
         self.groupTitles = groupTitles
-        self.showsRouteList = showsRouteList
+        self.showsNarrowRouteList = showsNarrowRouteList
         self.externalRouteRequest = externalRouteRequest
         self.header = header
         self.wideHeader = wideHeader
@@ -293,9 +293,7 @@ struct AdaptiveSectionNavigation<Route: PSSecondaryRoute, Header: View, WideHead
 
     var body: some View {
         GeometryReader { proxy in
-            // 宽屏 iPad 启用左侧主导航后，内容区宽度 >= 720pt 即进入稳定双栏，避免竖屏 11" iPad 掉回单列拉宽。
-            let isWide = (proxy.size.width >= PSLayoutPolicy.secondarySidebarThreshold
-                || (usesSideNavigation && proxy.size.width >= 720))
+            let isWide = proxy.size.width >= PSLayoutPolicy.secondarySidebarThreshold
                 && !dynamicTypeSize.isAccessibilitySize
             NavigationStack(path: $pushedPath) {
                 Group {
@@ -308,7 +306,7 @@ struct AdaptiveSectionNavigation<Route: PSSecondaryRoute, Header: View, WideHead
                 .psPageToolbar(title: pageTitle, showsBrand: true)
                 .psThemeCanvas()
                 .navigationDestination(for: Route.self) { route in
-                    detail(route)
+                    detail(route, false)
                         .psPageToolbar(
                             title: psLocalizedString(route.titleKey),
                             showsBack: true,
@@ -339,7 +337,7 @@ struct AdaptiveSectionNavigation<Route: PSSecondaryRoute, Header: View, WideHead
         PSPageScroll(spacing: 22, maxWidth: PSLayoutPolicy.readableDetailMaxWidth) {
             header()
 
-            if showsRouteList {
+            if showsNarrowRouteList {
                 if let routeGroups, routeGroups.count > 1 {
                     ForEach(Array(routeGroups.enumerated()), id: \.offset) { groupIndex, group in
                         VStack(alignment: .leading, spacing: 8) {
@@ -391,29 +389,27 @@ struct AdaptiveSectionNavigation<Route: PSSecondaryRoute, Header: View, WideHead
                 VStack(alignment: .leading, spacing: 14) {
                     wideHeader()
 
-                    if showsRouteList {
-                        if let routeGroups, routeGroups.count > 1 {
-                            VStack(alignment: .leading, spacing: 18) {
-                                ForEach(Array(routeGroups.enumerated()), id: \.offset) { groupIndex, group in
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        if groupTitles.indices.contains(groupIndex) {
-                                            Text(groupTitles[groupIndex])
-                                                .psFont(.caption, weight: .semibold)
-                                                .foregroundStyle(PSThemePalette.textSecondary.opacity(0.85))
-                                                .padding(.horizontal, 12)
-                                                .padding(.bottom, 3)
-                                        }
-                                        ForEach(group) { route in
-                                            wideSidebarRow(route)
-                                        }
+                    if let routeGroups, routeGroups.count > 1 {
+                        VStack(alignment: .leading, spacing: 18) {
+                            ForEach(Array(routeGroups.enumerated()), id: \.offset) { groupIndex, group in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    if groupTitles.indices.contains(groupIndex) {
+                                        Text(groupTitles[groupIndex])
+                                            .psFont(.caption, weight: .semibold)
+                                            .foregroundStyle(PSThemePalette.textSecondary.opacity(0.85))
+                                            .padding(.horizontal, 12)
+                                            .padding(.bottom, 3)
+                                    }
+                                    ForEach(group) { route in
+                                        wideSidebarRow(route)
                                     }
                                 }
                             }
-                        } else {
-                            VStack(spacing: 3) {
-                                ForEach(routes) { route in
-                                    wideSidebarRow(route)
-                                }
+                        }
+                    } else {
+                        VStack(spacing: 3) {
+                            ForEach(routes) { route in
+                                wideSidebarRow(route)
                             }
                         }
                     }
@@ -425,7 +421,7 @@ struct AdaptiveSectionNavigation<Route: PSSecondaryRoute, Header: View, WideHead
             .scrollIndicators(.hidden)
             .contentMargins(
                 .bottom,
-                usesSideNavigation ? 0 : PSLayoutPolicy.floatingNavigationClearance,
+                showsPrimaryNavigation ? PSLayoutPolicy.floatingNavigationClearance : 0,
                 for: .scrollContent
             )
             .frame(width: PSLayoutPolicy.secondarySidebarWidth)
@@ -451,7 +447,7 @@ struct AdaptiveSectionNavigation<Route: PSSecondaryRoute, Header: View, WideHead
                 .frame(maxWidth: PSLayoutPolicy.readableDetailMaxWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)
 
-                detail(selectedRoute)
+                detail(selectedRoute, true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -507,10 +503,10 @@ extension AdaptiveSectionNavigation where WideHeader == Header {
         compactRows: Bool = false,
         routeGroups: [[Route]]? = nil,
         groupTitles: [String] = [],
-        showsRouteList: Bool = true,
+        showsNarrowRouteList: Bool = true,
         externalRouteRequest: Binding<Route?> = .constant(nil),
         @ViewBuilder header: @escaping () -> Header,
-        @ViewBuilder detail: @escaping (Route) -> Detail
+        @ViewBuilder detail: @escaping (Route, Bool) -> Detail
     ) {
         self.init(
             pageTitle: pageTitle,
@@ -520,7 +516,7 @@ extension AdaptiveSectionNavigation where WideHeader == Header {
             compactRows: compactRows,
             routeGroups: routeGroups,
             groupTitles: groupTitles,
-            showsRouteList: showsRouteList,
+            showsNarrowRouteList: showsNarrowRouteList,
             externalRouteRequest: externalRouteRequest,
             header: header,
             wideHeader: header,

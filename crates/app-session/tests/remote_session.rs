@@ -56,6 +56,7 @@ fn network() -> RemoteNetworkConfig {
         },
         holepunch: HolePunchConfig {
             stun: stun::StunConfig {
+                discovery_url: None,
                 servers: vec![],
                 ..Default::default()
             },

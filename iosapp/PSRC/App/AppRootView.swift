@@ -173,11 +173,10 @@ struct AppRootView: View {
     }
 }
 
-// MARK: - 4-Tab 自适应主导航壳（手机底部悬浮哑光胶囊 / iPad 宽屏左侧竖向主导航胶囊）
+// MARK: - 底部悬浮胶囊主导航
 
 struct PSNavigationShell<Page: View>: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -199,36 +198,26 @@ struct PSNavigationShell<Page: View>: View {
                 height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
             )
             let isCompact = proxy.size.width < PSLayoutPolicy.compactWidthThreshold
-            let usesSideNavigation = proxy.size.width >= PSLayoutPolicy.sideRailThreshold
-                && !dynamicTypeSize.isAccessibilitySize
+            let showsPrimaryNavigation = hiddenSections[selectedSection] != true
             let bottomPadding = PSLayoutPolicy.navigationBottomPadding(
                 safeAreaInset: proxy.safeAreaInsets.bottom
             )
 
-            Group {
-                if usesSideNavigation {
-                    HStack(spacing: 0) {
-                        sideNavigationRail
-                        tabContent
-                    }
-                } else {
-                    ZStack(alignment: .bottom) {
-                        tabContent
+            ZStack(alignment: .bottom) {
+                tabContent
 
-                        if hiddenSections[selectedSection] != true {
-                            floatingTabCapsule
-                                .padding(.horizontal, PSLayoutPolicy.floatingTabInset)
-                                .padding(.bottom, bottomPadding)
-                                .frame(maxWidth: .infinity)
-                        }
-                    }
+                if showsPrimaryNavigation {
+                    floatingTabCapsule
+                        .padding(.horizontal, PSLayoutPolicy.floatingTabInset)
+                        .padding(.bottom, bottomPadding)
+                        .frame(maxWidth: .infinity)
                 }
             }
             .onPreferenceChange(PSRootNavigationDepthKey.self) { hiddenSections = $0 }
             .environment(\.psShellOwnsCanvas, true)
             .environment(\.psCanvasBounds, canvasBounds)
             .environment(\.psIsCompactWidth, isCompact)
-            .environment(\.psUsesSideNavigation, usesSideNavigation)
+            .environment(\.psShowsPrimaryNavigation, showsPrimaryNavigation)
             .background { PSThemeBackground() }
             .tint(PSThemePalette.brandAccent)
         }
@@ -245,83 +234,6 @@ struct PSNavigationShell<Page: View>: View {
         }
         .tabViewStyle(.tabBarOnly)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// iPad 宽屏左侧极简竖向纯图标胶囊主导航（方案 A，对齐 PC 端 `.sidebar` + `.nav-capsule`）。
-    private var sideNavigationRail: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 6) {
-                ForEach(AppSection.allCases) { section in
-                    let isSelected = section == selectedSection
-                    Button {
-                        select(section)
-                    } label: {
-                        ZStack {
-                            Image(systemName: isSelected ? section.selectedSystemImage : section.systemImage)
-                                .font(.system(size: 20, weight: isSelected ? .semibold : .regular))
-                                .foregroundStyle(isSelected ? PSThemePalette.brandAccent : PSThemePalette.icon)
-                                .overlay(alignment: .topTrailing) {
-                                    if section == .controller && controllerConnected {
-                                        Circle()
-                                            .fill(PSThemePalette.success)
-                                            .frame(
-                                                width: PSControlMetrics.connectedDotSize,
-                                                height: PSControlMetrics.connectedDotSize
-                                            )
-                                            .offset(x: 6, y: -3)
-                                            .accessibilityHidden(true)
-                                    }
-                                }
-                        }
-                        .frame(width: 46, height: 46)
-                        .background {
-                            if isSelected {
-                                PSSelectionBackdrop()
-                                    .matchedGeometryEffect(id: "ps-side-nav-selection", in: selectionNamespace)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(psLocalizedString(section.titleKey))
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                    .accessibilityIdentifier("tab-\(section.rawValue)")
-                }
-            }
-            .padding(5)
-            .animation(
-                reduceMotion ? .easeInOut(duration: 0.16) : .smooth(duration: 0.24),
-                value: selectedSection
-            )
-            .background { navCapsuleBackground }
-            .overlay { navCapsuleBorder }
-            .shadow(
-                color: colorScheme == .dark
-                    ? Color.black.opacity(0.22)
-                    : PSThemePalette.color(hex: PSThemePaletteHex.lightShadowTint, alpha: 0.06),
-                radius: 14,
-                x: 0,
-                y: 6
-            )
-            .padding(.top, 72)
-
-            Spacer(minLength: 0)
-
-            Text("PSRC")
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(1.1)
-                .foregroundStyle(PSThemePalette.textSecondary.opacity(0.65))
-                .padding(.bottom, 20)
-                .accessibilityHidden(true)
-        }
-        .frame(width: PSLayoutPolicy.sideRailWidth)
-        .frame(maxHeight: .infinity)
-        .overlay(alignment: .trailing) {
-            Rectangle()
-                .fill(PSThemePalette.border)
-                .frame(width: 0.5)
-        }
-        .accessibilityIdentifier("primary-side-rail")
     }
 
     private var floatingTabCapsule: some View {

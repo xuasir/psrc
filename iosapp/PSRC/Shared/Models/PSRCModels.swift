@@ -431,6 +431,18 @@ enum PSTouchOverlayMode: String, CaseIterable, Identifiable, Codable, Sendable {
     var id: String { rawValue }
 }
 
+enum PSVirtualGamepadStyle: String, CaseIterable, Identifiable, Codable, Sendable {
+    case dualSense, fusion
+
+    var id: String { rawValue }
+    var titleKey: String {
+        switch self {
+        case .dualSense: "controller.layout.preset.dualSense"
+        case .fusion: "controller.layout.fusion"
+        }
+    }
+}
+
 enum PSVirtualLayoutOrientation: String, CaseIterable, Identifiable, Codable, Sendable {
     case portrait, landscape
     var id: String { rawValue }
@@ -441,12 +453,10 @@ enum PSVirtualLayoutPreset: String, CaseIterable, Identifiable, Codable, Sendabl
     var id: String { rawValue }
 }
 
-/// 位置相对安全区归一化，尺寸相对默认控件；横竖屏各自维护。
+/// 位置相对安全区归一化；横竖屏各自维护位置与显隐。
 struct PSVirtualControlPlacement: Equatable, Codable, Sendable {
     var x: Double?
     var y: Double?
-    var scale: Double = 1
-    var opacity: Double?
     var hidden: Bool = false
 }
 
@@ -470,18 +480,41 @@ struct PSVirtualGamepadLayouts: Equatable, Codable, Sendable {
 
 /// 一次拖动或滑杆调整作为一个撤销步骤，保存前始终保留独立草稿。
 struct PSVirtualLayoutEditHistory {
-    private(set) var draft: PSVirtualGamepadLayouts
-    private var undoStack: [PSVirtualGamepadLayouts] = []
-    private var redoStack: [PSVirtualGamepadLayouts] = []
-    private var pending: PSVirtualGamepadLayouts?
+    private struct Snapshot: Equatable {
+        var layouts: PSVirtualGamepadLayouts
+        var scale: Double
+        var opacity: Double
+    }
+    private var current: Snapshot
+    private var undoStack: [Snapshot] = []
+    private var redoStack: [Snapshot] = []
+    private var pending: Snapshot?
+    var draft: PSVirtualGamepadLayouts { current.layouts }
+    var scale: Double { current.scale }
+    var opacity: Double { current.opacity }
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
 
-    init(_ layouts: PSVirtualGamepadLayouts) { draft = layouts }
-    mutating func beginChange() { if pending == nil { pending = draft } }
-    mutating func update(_ layout: PSVirtualGamepadLayout, orientation: PSVirtualLayoutOrientation) { draft[orientation] = layout }
+    init(_ layouts: PSVirtualGamepadLayouts, scale: Double = 1, opacity: Double = 0.78) {
+        current = .init(layouts: layouts, scale: scale, opacity: opacity)
+    }
+    mutating func beginChange() { if pending == nil { pending = current } }
+    mutating func update(_ layout: PSVirtualGamepadLayout, orientation: PSVirtualLayoutOrientation) { current.layouts[orientation] = layout }
+    mutating func updateScale(_ value: Double) { current.scale = value }
+    mutating func updateOpacity(_ value: Double) { current.opacity = value }
+    // 布局和全局参数一起提交，保存时保持单次配置发布。
+    func applying(to preferences: PSControllerPreferences, style: PSVirtualGamepadStyle = .dualSense) -> PSControllerPreferences {
+        var result = preferences
+        switch style {
+        case .dualSense: result.touchLayouts = draft
+        case .fusion: result.fusionTouchLayouts = draft
+        }
+        result.touchScale = scale
+        result.touchOpacity = opacity
+        return result
+    }
     mutating func endChange() {
-        if let pending, pending != draft {
+        if let pending, pending != current {
             undoStack.append(pending)
             if undoStack.count > 50 { undoStack.removeFirst() }
             redoStack.removeAll()
@@ -491,12 +524,12 @@ struct PSVirtualLayoutEditHistory {
     mutating func undo() {
         endChange()
         guard let previous = undoStack.popLast() else { return }
-        redoStack.append(draft); draft = previous
+        redoStack.append(current); current = previous
     }
     mutating func redo() {
         endChange()
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(draft); draft = next
+        undoStack.append(current); current = next
     }
 }
 
@@ -639,6 +672,8 @@ struct PSControllerPreferences: Equatable, Codable, Sendable {
     var touchOpacity: Double = 0.78
     var touchScale: Double = 1.0
     var touchLayouts: PSVirtualGamepadLayouts?
+    var touchGamepadStyle: PSVirtualGamepadStyle?
+    var fusionTouchLayouts: PSVirtualGamepadLayouts?
     var touchButtonHaptics: Bool = true
     var touchpadTapToClick: Bool = true
     var swapCrossAndCircle: Bool = false
@@ -654,6 +689,15 @@ struct PSControllerPreferences: Equatable, Codable, Sendable {
     var streamMenuCombo: [PSDualSenseButton] = [.l1, .r1, .l3, .r3]
     var dpadTouchpadEmulationEnabled: Bool = false
     var dpadTouchpadToggleCombo: [PSDualSenseButton] = [.l1, .r1, .dpadUp]
+
+    var gamepadStyle: PSVirtualGamepadStyle {
+        get { touchGamepadStyle ?? .dualSense }
+        set { touchGamepadStyle = newValue }
+    }
+
+    func layouts(for style: PSVirtualGamepadStyle) -> PSVirtualGamepadLayouts {
+        (style == .fusion ? fusionTouchLayouts : touchLayouts) ?? .init()
+    }
 }
 
 // MARK: - 串流状态与遥测

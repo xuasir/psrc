@@ -267,6 +267,14 @@ struct ControllerTouchDetailView: View {
                 }
 
                 PSSettingsGroup {
+                    PSSettingsPicker(
+                        title: psLocalizedString("controller.layout.style"),
+                        systemImage: "square.grid.2x2",
+                        options: PSVirtualGamepadStyle.allCases,
+                        selection: $controllerStore.preferences.gamepadStyle
+                    ) { psLocalizedString($0.titleKey) }
+                    .accessibilityIdentifier("controller-touch-layout")
+
                     Button { showsLayoutEditor = true } label: {
                         PSNavigationRow(
                             title: psLocalizedString("controller.layout.title"),
@@ -494,7 +502,7 @@ private struct VirtualGamepadPreviewSubpage: View {
     @Bindable var controllerStore: PSRCControllerStore
 
     var body: some View {
-        PSPageScroll(spacing: 16, maxWidth: PSLayoutPolicy.readableDetailMaxWidth, includesBottomClearance: false) {
+        PSPageScroll(spacing: 16, maxWidth: PSLayoutPolicy.readableDetailMaxWidth) {
             PSVirtualGamepadOverlay(
                 mode: controllerStore.preferences.touchOverlayMode == .hidden ? .fullGamepad : controllerStore.preferences.touchOverlayMode,
                 opacity: controllerStore.preferences.touchOpacity,
@@ -532,7 +540,7 @@ private struct ButtonRemapCaptureSubpage: View {
     @Bindable var controllerStore: PSRCControllerStore
 
     var body: some View {
-        PSPageScroll(spacing: PSLayoutPolicy.groupSpacing, maxWidth: PSLayoutPolicy.readableDetailMaxWidth, includesBottomClearance: false) {
+        PSPageScroll(spacing: PSLayoutPolicy.groupSpacing, maxWidth: PSLayoutPolicy.readableDetailMaxWidth) {
             VStack(alignment: .leading, spacing: 8) {
                 PSEyebrow(text: psLocalizedString("controller.mapping.capture_eyebrow"))
                 Text(psLocalizedFormat("controller.mapping.capture_title_format", sourceButton.symbolLabel))

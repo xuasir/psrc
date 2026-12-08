@@ -223,7 +223,7 @@ private struct SettingsJSONTransferSubpage: View {
     @State private var isError = false
 
     var body: some View {
-        PSPageScroll(spacing: PSLayoutPolicy.groupSpacing, maxWidth: PSLayoutPolicy.readableDetailMaxWidth, includesBottomClearance: false) {
+        PSPageScroll(spacing: PSLayoutPolicy.groupSpacing, maxWidth: PSLayoutPolicy.readableDetailMaxWidth) {
             TextEditor(text: $jsonPayload)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(PSThemePalette.textPrimary)

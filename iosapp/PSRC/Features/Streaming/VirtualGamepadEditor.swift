@@ -5,6 +5,7 @@ struct PSVirtualGamepadEditor: View {
     @Bindable var controllerStore: PSRCControllerStore
     @Environment(\.dismiss) private var dismiss
     @State private var history: PSVirtualLayoutEditHistory
+    @State private var style: PSVirtualGamepadStyle
     @State private var orientation: PSVirtualLayoutOrientation = .landscape
     @State private var selectedID = "cross"
     @State private var testing = false
@@ -13,7 +14,10 @@ struct PSVirtualGamepadEditor: View {
 
     init(controllerStore: PSRCControllerStore) {
         self.controllerStore = controllerStore
-        _history = State(initialValue: .init(controllerStore.preferences.touchLayouts ?? .init()))
+        let preferences = controllerStore.preferences
+        _style = State(initialValue: preferences.gamepadStyle)
+        _history = State(initialValue: .init(preferences.layouts(for: preferences.gamepadStyle),
+                                            scale: preferences.touchScale, opacity: preferences.touchOpacity))
     }
 
     private var referenceSize: CGSize {
@@ -21,20 +25,19 @@ struct PSVirtualGamepadEditor: View {
     }
     private var controls: [PSVirtualGamepadGeometry.Control] {
         PSVirtualGamepadGeometry.controls(size: referenceSize, insets: .zero, mode: .fullGamepad,
-            scale: controllerStore.preferences.touchScale, layout: history.draft[orientation], includesHidden: true)
+            scale: history.scale, style: style, layout: history.draft[orientation], includesHidden: true)
     }
 
     var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
                 tool("xmark", label: "common.cancel") { dismiss() }
-                Image("DualSenseProduct").resizable().scaledToFit().frame(width: 46, height: 32).accessibilityHidden(true)
                 Text(psLocalizedString("controller.layout.title")).psFont(.headline, weight: .semibold)
                     .foregroundStyle(PSThemePalette.darkTextPrimary)
                 Spacer(minLength: 0)
                 Button(psLocalizedString("common.save")) {
                     history.endChange(); controllerStore.resetVirtualInput()
-                    controllerStore.preferences.touchLayouts = history.draft
+                    controllerStore.preferences = history.applying(to: controllerStore.preferences, style: style)
                     dismiss()
                 }
                 .psFont(.body, weight: .semibold)
@@ -50,21 +53,23 @@ struct PSVirtualGamepadEditor: View {
                     }
                 }.pickerStyle(.segmented).frame(maxWidth: 240)
                 Spacer(minLength: 0)
-                Menu {
-                    ForEach(PSVirtualLayoutPreset.allCases) { preset in
-                        Button(presetLabel(preset)) {
-                            change { $0 = .init(preset: preset) }
+                if style == .dualSense {
+                    Menu {
+                        ForEach(PSVirtualLayoutPreset.allCases) { preset in
+                            Button(presetLabel(preset)) {
+                                change { $0 = .init(preset: preset) }
+                            }
                         }
-                    }
-                } label: {
-                    Label(psLocalizedString("controller.layout.presets"), systemImage: "square.grid.2x2")
-                        .psFont(.subheadline).frame(minHeight: 44)
-                }.foregroundStyle(PSThemePalette.darkBrandAccent)
+                    } label: {
+                        Label(psLocalizedString("controller.layout.presets"), systemImage: "square.grid.2x2")
+                            .psFont(.subheadline).frame(minHeight: 44)
+                    }.foregroundStyle(PSThemePalette.darkBrandAccent)
+                }
             }
             PSVirtualGamepadEditorSurface(
                     referenceSize: referenceSize,
-                    layouts: history.draft, scale: controllerStore.preferences.touchScale,
-                    opacity: controllerStore.preferences.touchOpacity, selectedID: selectedID, testing: testing,
+                    style: style, layouts: history.draft, scale: history.scale,
+                    opacity: history.opacity, selectedID: selectedID, testing: testing,
                     haptics: controllerStore.preferences.touchButtonHaptics,
                     tapToClick: controllerStore.preferences.touchpadTapToClick,
                     onSelect: { selectedID = $0 },
@@ -116,21 +121,32 @@ struct PSVirtualGamepadEditor: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
+                    if style == .fusion {
+                        PSSettingsGroup { fusionGuide }
+                    }
+                    Text(psLocalizedString("controller.layout.global_settings"))
+                        .psFont(.headline, weight: .semibold).frame(maxWidth: .infinity, alignment: .leading)
+                    PSSettingsGroup {
+                        editorSlider("controller.touch.scale", value: Binding(
+                            get: { history.scale }, set: { history.updateScale($0) }), range: 0.75...1.3)
+                        editorSlider("controller.touch.opacity", value: Binding(
+                            get: { history.opacity }, set: { history.updateOpacity($0) }), range: 0.25...1)
+                    }
                     Picker(psLocalizedString("controller.layout.control"), selection: $selectedID) {
-                        ForEach(controls, id: \.id) { control in Text(control.kind.label).tag(control.id) }
+                        ForEach(controls, id: \.id) { control in Text(control.label).tag(control.id) }
                     }.pickerStyle(.menu).frame(minHeight: 44)
                     if let control = controls.first(where: { $0.id == selectedID }) {
                         let placement = history.draft[orientation].controls[selectedID] ?? .init()
+                        let isRegion = control.inputRegion != nil
                         PSSettingsGroup {
-                            slider("controller.touch.scale", field: \.scale, range: 0.65...1.8)
-                            optionalSlider("controller.touch.opacity", field: \.opacity,
-                                           fallback: controllerStore.preferences.touchOpacity, range: 0.1...1)
-                            let safe = PSVirtualGamepadGeometry.safeBounds(size: referenceSize, insets: .zero)
-                            optionalSlider("controller.layout.position_x", field: \.x,
-                                           fallback: (control.frame.midX - safe.minX) / safe.width, range: 0...1)
-                            optionalSlider("controller.layout.position_y", field: \.y,
-                                           fallback: (control.frame.midY - safe.minY) / safe.height, range: 0...1)
-                            Toggle(psLocalizedString("controller.layout.visible"), isOn: Binding(
+                            if !isRegion {
+                                let safe = PSVirtualGamepadGeometry.safeBounds(size: referenceSize, insets: .zero)
+                                optionalSlider("controller.layout.position_x", field: \.x,
+                                               fallback: (control.frame.midX - safe.minX) / safe.width, range: 0...1)
+                                optionalSlider("controller.layout.position_y", field: \.y,
+                                               fallback: (control.frame.midY - safe.minY) / safe.height, range: 0...1)
+                            }
+                            Toggle(psLocalizedString(isRegion ? "controller.layout.fusion.region_enabled" : "controller.layout.visible"), isOn: Binding(
                                 get: { !placement.hidden },
                                 set: { visible in change { var value = $0.controls[selectedID] ?? .init(); value.hidden = !visible; $0.controls[selectedID] = value } }
                             )).padding(16).tint(PSThemePalette.brandAccent)
@@ -158,8 +174,31 @@ struct PSVirtualGamepadEditor: View {
         }.preferredColorScheme(.dark)
     }
 
+    private var fusionGuide: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: PSLayoutPolicy.itemSpacing) {
+                Text(psLocalizedString("controller.layout.fusion.move_hint"))
+                Text(psLocalizedString("controller.layout.fusion.aim_hint"))
+                Text(psLocalizedString("controller.layout.fusion.touchpad_hint"))
+            }
+            .psFont(.subheadline)
+            .foregroundStyle(PSThemePalette.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.bottom, PSLayoutPolicy.rowInset)
+        } label: {
+            Label(psLocalizedString("controller.layout.fusion.guide"), systemImage: "questionmark.circle")
+                .psFont(.body)
+                .foregroundStyle(PSThemePalette.textPrimary)
+                .frame(maxWidth: .infinity, minHeight: PSControlMetrics.minimumHitTarget, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .tint(PSThemePalette.brandAccent)
+        .padding(.horizontal, PSLayoutPolicy.rowInset)
+    }
+
     private var hasOverlap: Bool {
-        let visible = controls.filter { !$0.hidden }
+        let visible = controls.filter { !$0.hidden && $0.inputRegion == nil }
         guard let selected = visible.first(where: { $0.id == selectedID }) else { return false }
         return visible.contains { $0.id != selectedID && selected.frame.intersects($0.frame.insetBy(dx: 1, dy: 1)) }
     }
@@ -180,10 +219,6 @@ struct PSVirtualGamepadEditor: View {
         case .compact: psLocalizedString("controller.layout.preset.compact")
         case .sticksFirst: psLocalizedString("controller.layout.preset.sticksFirst")
         }
-    }
-    private func slider(_ title: String, field: WritableKeyPath<PSVirtualControlPlacement, Double>, range: ClosedRange<Double>) -> some View {
-        editorSlider(title, value: Binding(get: { (history.draft[orientation].controls[selectedID] ?? .init())[keyPath: field] },
-            set: { newValue in var layout = history.draft[orientation]; var value = layout.controls[selectedID] ?? .init(); value[keyPath: field] = newValue; layout.controls[selectedID] = value; history.update(layout, orientation: orientation) }), range: range)
     }
     private func optionalSlider(_ title: String, field: WritableKeyPath<PSVirtualControlPlacement, Double?>, fallback: Double, range: ClosedRange<Double>) -> some View {
         editorSlider(title, value: Binding(get: { history.draft[orientation].controls[selectedID]?[keyPath: field] ?? fallback },
@@ -210,6 +245,7 @@ struct PSVirtualGamepadEditor: View {
 
 private struct PSVirtualGamepadEditorSurface: UIViewRepresentable {
     let referenceSize: CGSize
+    let style: PSVirtualGamepadStyle
     let layouts: PSVirtualGamepadLayouts
     let scale: Double
     let opacity: Double
@@ -228,6 +264,7 @@ private struct PSVirtualGamepadEditorSurface: UIViewRepresentable {
         let view = viewport.surface
         if view.editing == testing { view.cancelAll() }
         view.editing = !testing; view.mode = .fullGamepad; view.layouts = layouts
+        view.style = style
         view.controlScale = scale; view.controlOpacity = opacity; view.selectedControlID = selectedID
         view.hapticsEnabled = testing && haptics; view.tapToClick = tapToClick
         view.onSelectControl = onSelect; view.onEditControl = onEdit; view.onEditingChanged = onEditingChanged

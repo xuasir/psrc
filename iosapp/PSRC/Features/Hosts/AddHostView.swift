@@ -58,26 +58,24 @@ struct AddHostView: View {
         _progress = State(initialValue: progress ?? PSAddHostProgress())
     }
     var body: some View {
-        ScrollViewReader { proxy in
-            PSPageScroll(spacing: 18, maxWidth: PSLayoutPolicy.readableDetailMaxWidth, includesBottomClearance: false, usesLazyLayout: false) {
-                stepHeader
-                    .id("add-host-step-top")
-                switch step {
-                case 1: selection
-                case 2: preparation
-                default: completion
-                }
-                if let errorKey {
-                    Text(psLocalizedString(errorKey))
-                        .psFont(.subheadline)
-                        .foregroundStyle(PSThemePalette.danger)
-                        .padding(.horizontal, 4)
-                }
+        PSPageScroll(
+            spacing: 18,
+            maxWidth: PSLayoutPolicy.readableDetailMaxWidth,
+            includesBottomClearance: false,
+            usesLazyLayout: false,
+            scrollResetTrigger: step
+        ) {
+            stepHeader
+            switch step {
+            case 1: selection
+            case 2: preparation
+            default: completion
             }
-            // 切步骤重建滚动容器并回到顶部锚点，避免长列表偏移或底部操作栏 inset 造成位置残留。
-            .id(step)
-            .task(id: step) {
-                proxy.scrollTo("add-host-step-top", anchor: .top)
+            if let errorKey {
+                Text(psLocalizedString(errorKey))
+                    .psFont(.subheadline)
+                    .foregroundStyle(PSThemePalette.danger)
+                    .padding(.horizontal, 4)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -216,7 +214,6 @@ struct AddHostView: View {
             }
 
             if selectionMode == .automatic {
-                // 局域网、PSN 来源状态与故障提示收敛为紧凑二级说明区，把首屏视觉留给候选主机卡片
                 discoverySecondaryStatus
 
                 let merged = hostStore.unifiedDiscoveryCandidates
@@ -270,11 +267,11 @@ struct AddHostView: View {
         }
     }
 
-    /// 紧凑二级发现状态区：1 行来源状态摘要 + 紧贴的轻量内联故障恢复条。
+    /// 局域网状态集中在摘要里，由工具栏刷新。PSN 故障保留独立恢复入口。
     private var discoverySecondaryStatus: some View {
         VStack(alignment: .leading, spacing: 8) {
             discoveryChannelSummary
-            AppGroupedRequestState(items: hostRequestItems(hostStore), compact: true)
+            AppGroupedRequestState(items: [hostPSNRequestItem(hostStore)], compact: true)
         }
     }
 
@@ -321,7 +318,7 @@ struct AddHostView: View {
                 .fill(dotColor)
                 .frame(width: 6, height: 6)
                 .accessibilityHidden(true)
-            Text("\(title) \(status)")
+            Text(verbatim: "\(title) \(status)")
                 .psFont(.caption)
                 .foregroundStyle(PSThemePalette.textSecondary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)

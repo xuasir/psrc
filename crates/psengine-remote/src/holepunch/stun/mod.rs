@@ -1,15 +1,17 @@
 //! 同socket多服务器映射观察，规格见 docs/protocol/holepunch.md。
+mod discovery;
 mod wire;
 use super::{bounded, check};
 use crate::{RemoteError, Result};
 use app_core::CancellationToken;
+pub use discovery::with_discovery;
 use std::{
     net::SocketAddr,
     time::{Duration, Instant},
 };
 use tokio::net::UdpSocket;
 pub use wire::*;
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StunServer {
     pub host: String,
     pub port: u16,
@@ -20,37 +22,33 @@ pub struct StunConfig {
     pub attempts: u8,
     pub retry_interval: Duration,
     pub server_timeout: Duration,
+    pub observation_timeout: Duration,
+    pub max_samples: usize,
+    pub discovery_url: Option<String>,
 }
 impl Default for StunConfig {
     fn default() -> Self {
         Self {
-            servers: vec![
-                StunServer {
-                    host: "stun.moonlight-stream.org".into(),
-                    port: 3478,
-                },
-                StunServer {
-                    host: "stun.l.google.com".into(),
-                    port: 19302,
-                },
-                StunServer {
-                    host: "stun.l.google.com".into(),
-                    port: 19305,
-                },
-                StunServer {
-                    host: "stun1.l.google.com".into(),
-                    port: 19302,
-                },
-            ],
+            servers: std::iter::once(StunServer {
+                host: "stun.moonlight-stream.org".into(), port: 3478,
+            }).chain((0..5).flat_map(|index| {
+                [19302, 19305].map(move |port| StunServer {
+                    host: if index == 0 { "stun.l.google.com".into() } else { format!("stun{index}.l.google.com") },
+                    port,
+                })
+            })).collect(),
             attempts: 3,
             retry_interval: Duration::from_millis(500),
             server_timeout: Duration::from_secs(5),
+            observation_timeout: Duration::from_secs(10),
+            max_samples: 4,
+            discovery_url: Some("https://raw.githubusercontent.com/pradt2/always-online-stun/master/valid_hosts.txt".into()),
         }
     }
 }
 impl StunConfig {
     pub fn validate(&self) -> Result<()> {
-        if self.servers.len() > 8
+        if self.servers.len() > 32
             || self
                 .servers
                 .iter()
@@ -60,8 +58,14 @@ impl StunConfig {
             || self.retry_interval > Duration::from_secs(2)
             || self.server_timeout.is_zero()
             || self.server_timeout > Duration::from_secs(10)
+            || self.observation_timeout.is_zero()
+            || self.observation_timeout > Duration::from_secs(30)
+            || !(1..=8).contains(&self.max_samples)
         {
             return Err(RemoteError::Config("STUN预算"));
+        }
+        if let Some(url) = &self.discovery_url {
+            discovery::validate_url(url)?;
         }
         Ok(())
     }
@@ -105,9 +109,16 @@ pub async fn observe(
     config.validate()?;
     let ipv4 = socket.local_addr()?.is_ipv4();
     let mut observation = StunObservation::default();
+    let observation_end = deadline.min(Instant::now() + config.observation_timeout);
     for (ordinal, server) in config.servers.iter().enumerate() {
         check(deadline, token)?;
-        let end = deadline.min(Instant::now() + config.server_timeout);
+        if Instant::now() >= observation_end || observation.samples.len() >= config.max_samples {
+            break;
+        }
+        // 为后续节点保留采样时间，在线节点失联时仍能轮到内置回退。
+        let remaining = observation_end.saturating_duration_since(Instant::now());
+        let slice = remaining / (config.servers.len() - ordinal) as u32;
+        let end = observation_end.min(Instant::now() + config.server_timeout.min(slice));
         let result = async {
             let server = resolve(server, ipv4, end, token).await?;
             if observation.samples.iter().any(|s| s.server == server) {

@@ -2,7 +2,6 @@ import SwiftUI
 
 /// 设置根页：胶囊搜索栏 + 三大清晰分组轻容器路由行 + 宽屏 220pt 侧栏（宽屏搜索结果展示在右侧主阅读区）。
 struct SettingsRootView: View {
-    @Environment(\.psUsesSideNavigation) private var usesSideNavigation
     @Bindable var settingsStore: PSRCSettingsStore
     @Bindable var hostStore: PSRCHostStore
     @Bindable var streamStore: PSRCStreamStore
@@ -44,7 +43,7 @@ struct SettingsRootView: View {
             compactRows: true,
             routeGroups: routeGroups,
             groupTitles: groupTitles,
-            showsRouteList: usesSideNavigation || trimmedQuery.isEmpty,
+            showsNarrowRouteList: trimmedQuery.isEmpty,
             externalRouteRequest: $requestedRoute
         ) {
             VStack(alignment: .leading, spacing: 12) {
@@ -55,7 +54,7 @@ struct SettingsRootView: View {
                 .accessibilityIdentifier("settings-search")
 
                 if !trimmedQuery.isEmpty {
-                    searchResultsSection
+                    searchResultsSection(clearsQuery: false)
                 }
             }
         } wideHeader: {
@@ -64,10 +63,10 @@ struct SettingsRootView: View {
                 text: $searchText
             )
             .accessibilityIdentifier("settings-search")
-        } detail: { route in
-            if usesSideNavigation && !trimmedQuery.isEmpty {
+        } detail: { route, isWide in
+            if isWide && !trimmedQuery.isEmpty {
                 PSPageScroll(spacing: 16, maxWidth: PSLayoutPolicy.readableDetailMaxWidth) {
-                    searchResultsSection
+                    searchResultsSection(clearsQuery: true)
                 }
             } else {
                 switch route {
@@ -90,7 +89,7 @@ struct SettingsRootView: View {
         }
     }
 
-    private var searchResultsSection: some View {
+    private func searchResultsSection(clearsQuery: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if searchResults.isEmpty {
                 Text(psLocalizedString("settings.search.empty"))
@@ -103,7 +102,7 @@ struct SettingsRootView: View {
                     ForEach(searchResults) { entry in
                         Button {
                             requestedRoute = entry.route
-                            if usesSideNavigation {
+                            if clearsQuery {
                                 searchText = ""
                             }
                         } label: {

@@ -12,7 +12,7 @@ final class UIDesignContractTests: XCTestCase {
                 var layout = PSVirtualGamepadLayout(preset: preset)
                 let defaults = PSVirtualGamepadGeometry.controls(size: size, insets: insets, mode: .fullGamepad, scale: 1, layout: layout)
                 XCTAssertEqual(defaults.count, 17)
-                layout.controls["cross"] = .init(x: -3, y: 4, scale: 9, opacity: 4)
+                layout.controls["cross"] = .init(x: -3, y: 4)
                 layout.controls["touchpad"] = .init(hidden: true)
                 let controls = PSVirtualGamepadGeometry.controls(size: size, insets: insets, mode: .fullGamepad, scale: 1, layout: layout)
                 XCTAssertEqual(controls.count, 16)
@@ -22,7 +22,6 @@ final class UIDesignContractTests: XCTestCase {
                     XCTAssertGreaterThanOrEqual(control.frame.width, 44)
                     XCTAssertGreaterThanOrEqual(control.frame.height, 44)
                 }
-                XCTAssertEqual(controls.first { $0.id == "cross" }?.opacity, 1)
                 let editing = PSVirtualGamepadGeometry.controls(size: size, insets: insets, mode: .fullGamepad, scale: 1, layout: layout, includesHidden: true)
                 XCTAssertEqual(editing.count, 17)
                 XCTAssertEqual(editing.first { $0.id == "touchpad" }?.hidden, true)
@@ -38,17 +37,29 @@ final class UIDesignContractTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = PSRCControllerStore(defaults: defaults)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let cases: [(String, CGSize)] = [("touch-dualsense-portrait", .init(width: 393, height: 852)),
-            ("touch-dualsense-landscape", .init(width: 852, height: 393)), ("touch-dualsense-ipad", .init(width: 1194, height: 834))]
-        for (name, size) in cases {
+        let cases: [(String, CGSize, PSVirtualGamepadStyle)] = [
+            ("touch-dualsense-portrait", .init(width: 393, height: 852), .dualSense),
+            ("touch-dualsense-landscape", .init(width: 852, height: 393), .dualSense),
+            ("touch-dualsense-ipad", .init(width: 1194, height: 834), .dualSense),
+            ("touch-fusion-portrait", .init(width: 393, height: 852), .fusion),
+            ("touch-fusion-landscape", .init(width: 852, height: 393), .fusion),
+        ]
+        for (name, size, style) in cases {
             let surface = PSVirtualGamepadSurfaceView()
             surface.frame = CGRect(origin: .zero, size: size); surface.mode = .fullGamepad; surface.controlOpacity = 1
+            surface.style = style
             surface.backgroundColor = UIColor(PSThemePalette.darkCanvas)
             surface.setNeedsLayout(); surface.layoutIfNeeded()
             let image = UIGraphicsImageRenderer(size: size).image { context in surface.layer.render(in: context.cgContext) }
             let attachment = XCTAttachment(image: image); attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
         }
-        for size in [CGSize(width: 320, height: 640), CGSize(width: 1194, height: 834)] {
+        let editorCases: [(CGSize, PSVirtualGamepadStyle)] = [
+            (.init(width: 320, height: 640), .dualSense),
+            (.init(width: 1194, height: 834), .dualSense),
+            (.init(width: 393, height: 852), .fusion),
+        ]
+        for (size, style) in editorCases {
+            store.preferences.gamepadStyle = style
             let controller = UIHostingController(rootView: PSVirtualGamepadEditor(controllerStore: store).dynamicTypeSize(.large))
             let window = UIWindow(windowScene: scene)
             window.frame = CGRect(origin: .zero, size: size); window.rootViewController = controller; window.makeKeyAndVisible()
@@ -61,6 +72,7 @@ final class UIDesignContractTests: XCTestCase {
             let viewport = try XCTUnwrap(findViewport(controller.view))
             let surface = try XCTUnwrap(viewport.subviews.compactMap { $0 as? PSVirtualGamepadSurfaceView }.first)
             XCTAssertEqual(surface.controls.count, 17)
+            XCTAssertEqual(surface.controls.filter { $0.inputRegion != nil }.count, style == .fusion ? 2 : 0)
             let visible = surface.convert(surface.bounds, to: viewport)
             XCTAssertTrue(viewport.bounds.insetBy(dx: -1, dy: -1).contains(visible), "编辑画布应完整显示：\(visible) / \(viewport.bounds)")
             var rendered = false
@@ -93,6 +105,82 @@ final class UIDesignContractTests: XCTestCase {
         XCTAssertEqual(PSVirtualGamepadGeometry.directions(location: CGPoint(x: 132, y: 0), frame: dpad), [.dpadRight, .dpadUp])
         XCTAssertEqual(PSVirtualGamepadGeometry.stick(location: CGPoint(x: 66, y: 66), frame: dpad), .zero)
     }
+
+    func testFusionGeometryKeepsButtonsReachableAndCenterFree() throws {
+        let cases: [(CGSize, UIEdgeInsets)] = [
+            (.init(width: 320, height: 568), .init(top: 20, left: 0, bottom: 0, right: 0)),
+            (.init(width: 393, height: 852), .init(top: 59, left: 0, bottom: 34, right: 0)),
+            (.init(width: 568, height: 320), .init(top: 0, left: 0, bottom: 0, right: 0)),
+            (.init(width: 568, height: 300), .init(top: 22, left: 0, bottom: 34, right: 0)),
+            (.init(width: 852, height: 393), .init(top: 0, left: 59, bottom: 21, right: 59)),
+            (.init(width: 834, height: 1194), .init(top: 24, left: 0, bottom: 20, right: 0)),
+            (.init(width: 1194, height: 834), .init(top: 24, left: 0, bottom: 20, right: 0)),
+        ]
+        for (size, insets) in cases {
+            for scale in [0.75, 1.0, 1.3] {
+                let safe = PSVirtualGamepadGeometry.safeBounds(size: size, insets: insets)
+                let controls = PSVirtualGamepadGeometry.controls(size: size, insets: insets, mode: .fullGamepad, scale: scale, style: .fusion)
+                let buttons = controls.filter { $0.inputRegion == nil }
+                XCTAssertEqual(controls.count, 17)
+                XCTAssertEqual(buttons.count, 15)
+                for (index, control) in controls.enumerated() {
+                    XCTAssertTrue(safe.insetBy(dx: -0.01, dy: -0.01).contains(control.frame), "\(size) \(scale): \(control.id)")
+                    XCTAssertGreaterThanOrEqual(control.frame.width, 44)
+                    XCTAssertGreaterThanOrEqual(control.frame.height, 44)
+                    if let region = control.inputRegion {
+                        XCTAssertTrue(safe.contains(region))
+                        XCTAssertEqual(control.frame, region)
+                        XCTAssertGreaterThan(region.width, 120)
+                        let insideX = control.kind == .stick(left: true) ? region.maxX - 4 : region.minX + 4
+                        let point = CGPoint(x: insideX, y: region.midY)
+                        XCTAssertEqual(PSVirtualGamepadGeometry.hitIndex(at: point, in: controls), index, "\(size) \(scale): \(control.id)")
+                    } else {
+                        let point = CGPoint(x: control.frame.midX, y: control.frame.midY)
+                        XCTAssertEqual(PSVirtualGamepadGeometry.hitIndex(at: point, in: controls), index)
+                    }
+                }
+                for (index, button) in buttons.enumerated() {
+                    for other in buttons.dropFirst(index + 1) {
+                        let overlap = button.frame.intersection(other.frame)
+                        XCTAssertTrue(overlap.isNull || overlap.width < 1 || overlap.height < 1,
+                                      "\(size) \(scale): \(button.id) / \(other.id)")
+                    }
+                }
+                let system = buttons.filter { ["create", "options", "ps"].contains($0.id) }
+                XCTAssertEqual(system.count, 3)
+                XCTAssertTrue(system.allSatisfy { $0.frame.midX > safe.midX })
+                let point = try XCTUnwrap(buttons.first { $0.kind == .touchpadPoint })
+                let options = try XCTUnwrap(system.first { $0.kind == .button(.options) })
+                XCTAssertGreaterThan(point.frame.midX, safe.midX)
+                XCTAssertEqual(point.frame.midX, options.frame.midX, accuracy: 0.01)
+                let clearance = point.frame.insetBy(dx: -11.5, dy: -11.5)
+                XCTAssertTrue(system.allSatisfy { $0.frame.maxY < clearance.minY })
+                XCTAssertFalse(buttons.contains { $0.id != point.id && $0.frame.intersects(clearance) },
+                               "\(size) \(scale): 触控板触点四周应留出间距")
+                let left = try XCTUnwrap(controls.first { $0.kind == .stick(left: true) })
+                let region = try XCTUnwrap(left.inputRegion)
+                let center = CGPoint(x: safe.midX, y: region.midY)
+                XCTAssertNil(PSVirtualGamepadGeometry.hitIndex(at: center, in: controls))
+                XCTAssertNil(PSVirtualGamepadGeometry.hitIndex(at: CGPoint(x: safe.minX + 22, y: safe.minY + 22), in: controls))
+
+                let custom = PSVirtualGamepadLayout(controls: ["leftStick": .init(x: 0.4, y: 0.8)])
+                let edited = PSVirtualGamepadGeometry.controls(size: size, insets: insets, mode: .fullGamepad, scale: scale,
+                                                              style: .fusion, layout: custom)
+                XCTAssertEqual(edited.first { $0.id == left.id }, left)
+            }
+        }
+        let disabled = PSVirtualGamepadLayout(controls: ["leftStick": .init(hidden: true)])
+        let active = PSVirtualGamepadGeometry.controls(size: cases[1].0, insets: .zero, mode: .fullGamepad,
+                                                       scale: 1, style: .fusion, layout: disabled)
+        XCTAssertFalse(active.contains { $0.kind == .stick(left: true) })
+        let editable = PSVirtualGamepadGeometry.controls(size: cases[1].0, insets: .zero, mode: .fullGamepad,
+                                                         scale: 1, style: .fusion, layout: disabled, includesHidden: true)
+        XCTAssertEqual(editable.first { $0.kind == .stick(left: true) }?.hidden, true)
+        let touchpad = PSVirtualGamepadGeometry.controls(size: cases[1].0, insets: .zero, mode: .touchpadOnly, scale: 1, style: .fusion)
+        XCTAssertEqual(touchpad.map(\.kind), [.touchpad])
+        XCTAssertNil(touchpad.first?.inputRegion)
+    }
+
     @MainActor
     func testBrandAndProductImagesAreBundled() throws {
         for name in ["PSRCBrand", "PS5Product", "PS5ProProduct", "PS4Product", "PS4ProProduct", "DualSenseProduct"] {
@@ -105,8 +193,6 @@ final class UIDesignContractTests: XCTestCase {
         XCTAssertEqual(PSLayoutPolicy.pageInset, 24)
         XCTAssertEqual(PSLayoutPolicy.sectionSpacing, 32)
         XCTAssertEqual(PSLayoutPolicy.secondarySidebarWidth, 220)
-        XCTAssertEqual(PSLayoutPolicy.sideRailWidth, 76)
-        XCTAssertEqual(PSLayoutPolicy.sideRailThreshold, 820)
         XCTAssertEqual(PSLayoutPolicy.readableDetailMaxWidth, 760)
         XCTAssertEqual(PSControlMetrics.minimumHitTarget, 44)
     }
@@ -138,10 +224,12 @@ final class UIDesignContractTests: XCTestCase {
             ("settings-dark", .settings, CGSize(width: 393, height: 852), .dark, .large, "zh-Hans"),
             ("settings-compact-accessibility", .settings, CGSize(width: 320, height: 640), .light, .accessibility3, "zh-Hans"),
             ("settings-ipad", .settings, CGSize(width: 1024, height: 768), .dark, .large, "en"),
+            ("settings-ipad-portrait", .settings, CGSize(width: 834, height: 1194), .light, .large, "zh-Hans"),
         ]
-        for (name, section, size, style, typeSize, language) in cases {
+        for (name, selectedSection, size, style, typeSize, language) in cases {
             PSLocalizationRuntime.shared.setLanguageCode(language)
-            let root = PSNavigationShell(selectedSection: .constant(section), controllerConnected: false, hapticsEnabled: false) { section in
+            var pageWidth: CGFloat?
+            let root = PSNavigationShell(selectedSection: .constant(selectedSection), controllerConnected: false, hapticsEnabled: false) { section in
                 Group {
                     switch section {
                     case .hosts:
@@ -153,6 +241,9 @@ final class UIDesignContractTests: XCTestCase {
                     case .settings:
                         SettingsRootView(settingsStore: settings, hostStore: hosts, streamStore: stream, requestedRoute: .constant(nil))
                     }
+                }
+                .onGeometryChange(for: CGFloat.self, of: \.size.width) { width in
+                    if section == selectedSection { pageWidth = width }
                 }
             }
             .environment(\.psAccountStore, hosts.accountStore)
@@ -171,6 +262,8 @@ final class UIDesignContractTests: XCTestCase {
             controller.view.setNeedsLayout()
             controller.view.layoutIfNeeded()
             try await Task.sleep(for: .milliseconds(180))
+            let availableWidth = controller.view.bounds.inset(by: controller.view.safeAreaInsets).width
+            XCTAssertEqual(try XCTUnwrap(pageWidth), availableWidth, accuracy: 1, name)
             let renderer = UIGraphicsImageRenderer(size: size)
             var rendered = false
             let image = renderer.image { _ in
@@ -206,6 +299,65 @@ final class UIDesignContractTests: XCTestCase {
             window.isHidden = true
         }
         PSLocalizationRuntime.shared.setLanguageCode(nil)
+    }
+
+    @MainActor
+    func testHostDetailRendersAtFullWidth() async throws {
+        let bridge = LocalPreviewPSRCBridge(simulatedLatencyMs: 0)
+        let hosts = PSRCHostStore(bridge: bridge)
+        let discovered = try await bridge.scanLANHosts()
+        var host = try XCTUnwrap(discovered.first { $0.isRegistered && $0.powerState == .standby })
+        host.psnDUID = String(repeating: "a", count: 64)
+        hosts.hosts = [host]
+
+        let suiteName = "PSRC.HostDetailSmoke.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let settings = PSRCSettingsStore(defaults: defaults)
+        let controllers = PSRCControllerStore(defaults: defaults)
+        let stream = PSRCStreamStore(bridge: bridge)
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        PSLocalizationRuntime.shared.setLanguageCode("zh-Hans")
+        defer { PSLocalizationRuntime.shared.setLanguageCode(nil) }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+
+        for (name, width, typeSize) in [
+            ("host-detail-narrow", 744.0, DynamicTypeSize.large),
+            ("host-detail-compact-accessibility", 393.0, DynamicTypeSize.accessibility2)
+        ] {
+            var pageWidth: CGFloat?
+            let view = PSNavigationShell(selectedSection: .constant(.hosts), controllerConnected: false, hapticsEnabled: false) { section in
+                if section == .hosts {
+                    NavigationStack {
+                        HostDetailView(hostID: host.id, hostStore: hosts, settingsStore: settings, controllerStore: controllers, streamStore: stream, onNavigate: { _ in })
+                    }
+                    .onGeometryChange(for: CGFloat.self, of: \.size.width) { pageWidth = $0 }
+                    .preference(key: PSRootNavigationDepthKey.self, value: [.hosts: true])
+                }
+            }
+            .dynamicTypeSize(typeSize)
+            let controller = UIHostingController(rootView: view)
+            let size = CGSize(width: width, height: 852)
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(origin: .zero, size: size)
+            window.rootViewController = controller
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            controller.view.frame = window.bounds
+            controller.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(180))
+
+            let availableWidth = controller.view.bounds.inset(by: controller.view.safeAreaInsets).width
+            XCTAssertEqual(try XCTUnwrap(pageWidth), availableWidth, accuracy: 1)
+            var rendered = false
+            let image = UIGraphicsImageRenderer(size: size).image { _ in
+                rendered = controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
+            }
+            XCTAssertTrue(rendered)
+            let attachment = XCTAttachment(image: image)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
     }
 
     /// 在长发现列表底部切换为短准备表单，验证正文可见且回到当前步骤顶部。
@@ -567,11 +719,14 @@ final class UIDesignContractTests: XCTestCase {
         ])
         XCTAssertFalse(partialFailure.showsColdInlineLoading)
         XCTAssertEqual(partialFailure.failedSourceIDs, ["psn"])
+
+        XCTAssertEqual(mergedRequestFailureTitle(sourceTitle: "局域网", failureTitle: "局域网扫描失败"), "局域网扫描失败")
+        XCTAssertEqual(mergedRequestFailureTitle(sourceTitle: "LAN", failureTitle: "Discovery Unavailable"), "LAN · Discovery Unavailable")
+        XCTAssertEqual(mergedRequestFailureTitle(sourceTitle: "PSN", failureTitle: "需要重新授权 PSN"), "需要重新授权 PSN")
     }
 
-    /// 首页默认隐藏局域网扫描不可用错误（蜂窝/异地场景下不干扰首屏），添加主机向导继续暴露局域网排障。
     @MainActor
-    func testHostHomeExcludesLANFailureWhileWizardRetainsIt() {
+    func testHostDiscoveryFailureRowsOnlyShowPSN() {
         let vault = PSRCSecureVault(service: "PSRC.HostHomeLANFilter.\(UUID().uuidString)")
         let store = PSRCHostStore(
             bridge: LocalPreviewPSRCBridge(simulatedLatencyMs: 0),
@@ -583,21 +738,20 @@ final class UIDesignContractTests: XCTestCase {
             hasSnapshot: true
         )
 
-        let homePlan = AppGroupedRequestPlanner.plan(for: hostRequestItems(store, includeLANFailure: false))
-        XCTAssertTrue(homePlan.isHealthyEmpty)
-        XCTAssertFalse(homePlan.failedSourceIDs.contains("lan"))
+        let lanFailurePlan = AppGroupedRequestPlanner.plan(for: [hostPSNRequestItem(store)])
+        XCTAssertTrue(lanFailurePlan.isHealthyEmpty)
 
-        let wizardPlan = AppGroupedRequestPlanner.plan(for: hostRequestItems(store, includeLANFailure: true))
-        XCTAssertEqual(wizardPlan.failedSourceIDs, ["lan"])
+        store.psnSyncStatus = .failed(
+            SectionRequestFailure(title: "PSN", detail: "Unavailable"),
+            hasSnapshot: false
+        )
+        let combinedFailurePlan = AppGroupedRequestPlanner.plan(for: [hostPSNRequestItem(store)])
+        XCTAssertEqual(combinedFailurePlan.failedSourceIDs, ["psn"])
     }
 
-    /// 验证添加主机第 1 步在局域网失败 + PSN 已发现主机场景下的紧凑二级状态与故障提示渲染及标题去重。
+    /// 复核局域网不可用时的渠道摘要和 PSN 候选主机列表。
     @MainActor
-    func testAddHostDiscoveryCompactStatusAndFailureRender() async throws {
-        XCTAssertEqual(mergedRequestFailureTitle(sourceTitle: "局域网", failureTitle: "局域网扫描失败"), "局域网扫描失败")
-        XCTAssertEqual(mergedRequestFailureTitle(sourceTitle: "LAN", failureTitle: "Discovery Unavailable"), "LAN · Discovery Unavailable")
-        XCTAssertEqual(mergedRequestFailureTitle(sourceTitle: "PSN", failureTitle: "需要重新授权 PSN"), "需要重新授权 PSN")
-
+    func testAddHostDiscoveryRendersLANStatusAndPSNCandidates() async throws {
         let vault = PSRCSecureVault(service: "PSRC.AddHostCompact.\(UUID().uuidString)")
         defer { try? vault.delete("psn.account"); PSLocalizationRuntime.shared.setLanguageCode(nil) }
         let account = PSNAccountStore(port: TestPSNAuthorization(deviceFailure: false), vault: vault)
@@ -612,6 +766,7 @@ final class UIDesignContractTests: XCTestCase {
         PSLocalizationRuntime.shared.setLanguageCode("zh-Hans")
         await hosts.refreshLANDiscovery()
         XCTAssertNotNil(hosts.lanDiscoveryStatus.failure)
+        XCTAssertFalse(hosts.psnDiscoveryCandidates.isEmpty)
 
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let cases: [(String, CGSize, ColorScheme, DynamicTypeSize)] = [

@@ -328,7 +328,7 @@ private struct PSCompactRequestFailureRow: View {
         return Text(title)
             .fontWeight(.medium)
             .foregroundColor(PSThemePalette.textPrimary)
-            + Text(" · ")
+            + Text(verbatim: " · ")
                 .foregroundColor(PSThemePalette.textSecondary)
             + Text(failure.detail)
                 .foregroundColor(PSThemePalette.textSecondary)

@@ -185,7 +185,7 @@ impl PsnSession {
         let local_sid = active.local.sid;
         let remote_sid = active.remote.sid;
         if let Some(proof) = proof {
-            if !proof.validates(&active.local, &active.remote) {
+            if !proof.validates(&active.local, &active.remote) || !proof.consume() {
                 return Err(RemoteError::Identity);
             }
         } else if !active.remote.candidates.contains(&selected) {

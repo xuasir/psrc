@@ -19,6 +19,7 @@ fn end() -> Instant {
 fn config() -> HolePunchConfig {
     HolePunchConfig {
         stun: StunConfig {
+            discovery_url: None,
             servers: vec![],
             ..Default::default()
         },
@@ -111,6 +112,84 @@ async fn ipv4_ipv6_bidirectional_and_derived_keep_original_socket() {
     }
 }
 #[tokio::test]
+async fn nat_derived_source_survives_full_advertised_candidate_budget() {
+    let host = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let announced = host.local_addr().unwrap();
+    let derived = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let actual = derived.local_addr().unwrap();
+    let mut other_hosts = Vec::new();
+    let identity = ProbeIdentity::random().unwrap();
+    let remote = ProbeIdentity::random().unwrap();
+    let mut remote_description = description(&remote, announced);
+    for _ in 0..3 {
+        let other = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let mut candidate = remote_description.candidates[0].clone();
+        candidate.address = other.local_addr().unwrap();
+        remote_description.candidates.push(candidate);
+        other_hosts.push(other);
+    }
+    let config = HolePunchConfig {
+        max_targets: 4,
+        derived: 1,
+        ..config()
+    };
+    let task = peer(host, Some(derived), true).await;
+    let token = CancellationToken::default();
+    let prepared =
+        PreparedCandidates::prepare(identity, vec![announced.ip()], &config, None, end(), &token)
+            .await
+            .unwrap();
+    let selected = prepared
+        .punch(&remote_description, &config, end(), &token)
+        .await
+        .unwrap();
+    assert_eq!(selected.socket().peer_addr().unwrap(), actual);
+    assert_eq!(selected.stats.derived, 1);
+    selected.socket().send(b"handoff").await.unwrap();
+    let mut bytes = [0; 8];
+    selected.socket().recv(&mut bytes).await.unwrap();
+    task.await.unwrap();
+    selected.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn nat_response_from_another_advertised_address_matches_sent_request() {
+    let host = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let announced = host.local_addr().unwrap();
+    let rewritten = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let actual = rewritten.local_addr().unwrap();
+    let task = peer(host, Some(rewritten), true).await;
+    let remote = ProbeIdentity::random().unwrap();
+    let mut remote_description = description(&remote, announced);
+    let mut candidate = remote_description.candidates[0].clone();
+    candidate.address = actual;
+    remote_description.candidates.push(candidate);
+    let config = config();
+    let token = CancellationToken::default();
+    let prepared = PreparedCandidates::prepare(
+        ProbeIdentity::random().unwrap(),
+        vec![announced.ip()],
+        &config,
+        None,
+        end(),
+        &token,
+    )
+    .await
+    .unwrap();
+    let selected = prepared
+        .punch(&remote_description, &config, end(), &token)
+        .await
+        .unwrap();
+    assert_eq!(selected.socket().peer_addr().unwrap(), actual);
+    assert_eq!(selected.stats.derived, 0);
+    selected.socket().send(b"handoff").await.unwrap();
+    let mut bytes = [0; 8];
+    selected.socket().recv(&mut bytes).await.unwrap();
+    task.await.unwrap();
+    selected.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn one_way_timeout_cancellation_and_port_cleanup() {
     let config = config();
     let ip = "127.0.0.1".parse().unwrap();
@@ -187,6 +266,7 @@ async fn stun_retries_and_rejects_source_and_transaction() {
     });
     let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let config = StunConfig {
+        discovery_url: None,
         servers: vec![StunServer {
             host: address.ip().to_string(),
             port: address.port(),
@@ -394,6 +474,7 @@ async fn random_nat_reserves_bounded_real_ports() {
     let config = HolePunchConfig {
         max_sockets: 3,
         stun: StunConfig {
+            discovery_url: None,
             servers,
             retry_interval: Duration::from_millis(10),
             ..Default::default()
@@ -412,13 +493,15 @@ async fn random_nat_reserves_bounded_real_ports() {
     .unwrap();
     assert_eq!(prepared.stats.allocation, vec![PortAllocation::Random]);
     assert_eq!(prepared.stats.sockets, 3);
-    let locals = prepared
+    let announced = prepared
         .description()
         .candidates
         .into_iter()
         .filter(|c| c.kind == CandidateKind::Local)
         .map(|c| c.address)
         .collect::<Vec<_>>();
+    assert_eq!(announced.len(), 1);
+    let locals = prepared.local_addresses().collect::<Vec<_>>();
     assert_eq!(locals.len(), 3);
     prepared.close().await.unwrap();
     for local in locals {

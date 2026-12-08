@@ -79,7 +79,7 @@ impl PsnSession {
                     return Err(error);
                 }
             };
-            let socket = self
+            let mut socket = self
                 .drive_udp(
                     prepared.punch(&remote, config, deadline, &operation),
                     deadline,
@@ -91,6 +91,14 @@ impl PsnSession {
             let accepted = async {
                 self.accept_verified(port, socket.proof(), deadline, token)
                     .await?;
+                self.drive_udp(
+                    socket.confirm_after_accept(config, deadline, &operation),
+                    deadline,
+                    token,
+                    &operation,
+                    |_| async { Ok(()) },
+                )
+                .await?;
                 token
                     .commit_if_active(|| self.mark_established(port))
                     .ok_or(RemoteError::Cancelled)?

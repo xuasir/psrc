@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use std::net::{IpAddr, SocketAddr};
 use zeroize::Zeroizing;
 pub const MAX_MESSAGE: usize = 65536;
-pub const MAX_CANDIDATES: usize = 64;
+pub const MAX_CANDIDATES: usize = 128;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CandidateKind {
     Local,

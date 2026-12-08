@@ -77,6 +77,7 @@ async fn igd_soap_lease_cleanup_and_same_origin_validation() {
     .unwrap();
     let config = HolePunchConfig {
         stun: stun::StunConfig {
+            discovery_url: None,
             servers: vec![],
             ..Default::default()
         },

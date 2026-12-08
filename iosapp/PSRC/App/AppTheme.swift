@@ -164,10 +164,8 @@ enum PSLayoutPolicy: Sendable {
     static let settingsHintRowSpacing: CGFloat = 16
 
     static let compactWidthThreshold: CGFloat = 360
-    static let secondarySidebarThreshold: CGFloat = 900
+    static let secondarySidebarThreshold: CGFloat = 800
     static let secondarySidebarWidth: CGFloat = 220
-    static let sideRailThreshold: CGFloat = 820
-    static let sideRailWidth: CGFloat = 76
     static let readableDetailMaxWidth: CGFloat = 760
 
     static let floatingTabInset: CGFloat = 24
@@ -248,7 +246,7 @@ private struct PSInGroupedSurfaceKey: EnvironmentKey {
     static let defaultValue = false
 }
 
-private struct PSUsesSideNavigationKey: EnvironmentKey {
+private struct PSShowsPrimaryNavigationKey: EnvironmentKey {
     static let defaultValue = false
 }
 
@@ -279,10 +277,9 @@ extension EnvironmentValues {
         set { self[PSInGroupedSurfaceKey.self] = newValue }
     }
 
-    /// 宽屏 iPad 切换至左侧竖向主导航胶囊时置为 true，内容滚动区不再预留底部悬浮栏留白。
-    var psUsesSideNavigation: Bool {
-        get { self[PSUsesSideNavigationKey.self] }
-        set { self[PSUsesSideNavigationKey.self] = newValue }
+    var psShowsPrimaryNavigation: Bool {
+        get { self[PSShowsPrimaryNavigationKey.self] }
+        set { self[PSShowsPrimaryNavigationKey.self] = newValue }
     }
 }
 

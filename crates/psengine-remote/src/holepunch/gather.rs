@@ -16,6 +16,9 @@ pub struct PreparationStats {
     pub discarded: usize,
     pub mapping_failed: usize,
     pub sockets: usize,
+    pub probe_sockets: usize,
+    pub socket_failed: usize,
+    pub port_guessing: bool,
     pub allocation: Vec<PortAllocation>,
 }
 pub(crate) struct Lane {
@@ -23,6 +26,8 @@ pub(crate) struct Lane {
     pub local: SocketAddr,
     pub public: Option<SocketAddr>,
     pub mapping: Option<MappingLease>,
+    pub announced_local: SocketAddr,
+    pub probe_ttl: Option<u32>,
 }
 pub struct PreparedCandidates {
     pub(crate) lanes: Vec<Lane>,
@@ -34,6 +39,9 @@ impl PreparedCandidates {
     pub fn description(&self) -> ConnectionDescription {
         self.description.clone()
     }
+    pub fn local_addresses(&self) -> impl Iterator<Item = SocketAddr> + '_ {
+        self.lanes.iter().map(|lane| lane.local)
+    }
     pub async fn prepare_routes(
         identity: ProbeIdentity,
         config: &HolePunchConfig,
@@ -42,16 +50,30 @@ impl PreparedCandidates {
         token: &CancellationToken,
     ) -> Result<Self> {
         config.validate()?;
+        let mut effective = config.clone();
+        effective.stun = stun::with_discovery(&config.stun, deadline, token).await?;
+        let config = &effective;
         let mut addresses = Vec::new();
+        let route_end = deadline.min(Instant::now() + Duration::from_secs(4));
         for ipv4 in [true, false] {
+            let family_end = route_end.min(Instant::now() + Duration::from_secs(2));
             for server in &config.stun.servers {
-                let end = deadline.min(Instant::now() + config.stun.server_timeout);
-                let result = async {
-                    let remote = stun::resolve(server, ipv4, end, token).await?;
-                    let socket = UdpSocket::bind(if ipv4 { "0.0.0.0:0" } else { "[::]:0" }).await?;
-                    socket.connect(remote).await?;
-                    Ok(socket.local_addr()?.ip())
+                check(deadline, token)?;
+                if Instant::now() >= family_end {
+                    break;
                 }
+                let end = family_end.min(Instant::now() + config.stun.server_timeout);
+                let result = bounded(
+                    async {
+                        let remote = stun::resolve(server, ipv4, end, token).await?;
+                        let socket =
+                            UdpSocket::bind(if ipv4 { "0.0.0.0:0" } else { "[::]:0" }).await?;
+                        socket.connect(remote).await?;
+                        Ok(socket.local_addr()?.ip())
+                    },
+                    end,
+                    token,
+                )
                 .await;
                 match result {
                     Ok(address) => {
@@ -80,6 +102,9 @@ impl PreparedCandidates {
     ) -> Result<Self> {
         config.validate()?;
         check(deadline, token)?;
+        let mut effective = config.clone();
+        effective.stun = stun::with_discovery(&config.stun, deadline, token).await?;
+        let config = &effective;
         let mut addresses_unique = Vec::new();
         for address in addresses {
             if !usable(SocketAddr::new(address, 1)) {
@@ -89,7 +114,7 @@ impl PreparedCandidates {
                 addresses_unique.push(address);
             }
         }
-        if addresses_unique.is_empty() || addresses_unique.len() > config.max_sockets {
+        if addresses_unique.is_empty() || addresses_unique.len() > config.max_sockets.min(16) {
             return Err(RemoteError::Config("接口socket预算"));
         }
         let mut lanes = Vec::new();
@@ -97,6 +122,7 @@ impl PreparedCandidates {
         let result = async {
             let mut candidates = Vec::new();
             let mut random_interfaces = Vec::new();
+            let mut guesses = Vec::new();
             for address in addresses_unique {
                 let (lane, observation) = gather_lane(
                     address,
@@ -109,38 +135,98 @@ impl PreparedCandidates {
                 .await?;
                 let allocation = allocation(&observation.samples);
                 stats.allocation.push(allocation);
-                add_candidates(&lane, &observation, allocation, config, &mut candidates);
-                if allocation == PortAllocation::Random {
-                    random_interfaces.push(address);
+                add_candidates(&lane, &observation, &mut candidates);
+                if let Some(sample) = observation.samples.last() {
+                    let public_mapping = lane.mapping.as_ref().is_some_and(|lease| {
+                        !local_ip(lease.external().ip())
+                            && lease.external().ip() == sample.mapped.ip()
+                    });
+                    if needs_port_guessing(
+                        lane.local,
+                        sample.mapped,
+                        allocation,
+                        config.force_port_guessing,
+                        public_mapping,
+                    ) {
+                        random_interfaces.push(lanes.len());
+                        guesses.extend(neighboring_ports(sample.mapped, config.port_guesses));
+                    } else {
+                        guesses.extend(predicted_ports(
+                            sample.mapped,
+                            allocation,
+                            config.predictions,
+                        ));
+                    }
                 }
-                lanes.push(lane);
-            }
-            // 随机分配时保留少量额外绑定端口，候选与实际发送socket严格对应。
-            for address in random_interfaces
-                .into_iter()
-                .cycle()
-                .take(config.max_sockets - lanes.len())
-            {
-                if candidates.len() + 2 > crate::signaling::MAX_CANDIDATES {
-                    break;
-                }
-                let mut extra = config.clone();
-                extra.stun.servers.truncate(1);
-                let (lane, observation) =
-                    gather_lane(address, None, &extra, deadline, token, &mut stats).await?;
-                add_candidates(
-                    &lane,
-                    &observation,
-                    PortAllocation::Unknown,
-                    &extra,
-                    &mut candidates,
-                );
                 lanes.push(lane);
             }
             if candidates.len() > crate::signaling::MAX_CANDIDATES {
                 return Err(RemoteError::Config("公告候选预算"));
             }
+            // 真实地址保留完整容量，邻近/递增猜测放在公告前部并按剩余容量截断。
+            let remaining = crate::signaling::MAX_CANDIDATES - candidates.len();
+            let mut preferred = Vec::new();
+            let mut added = 0;
+            for address in guesses {
+                let existing = candidates
+                    .iter()
+                    .find(|candidate| candidate.address == address);
+                if (existing.is_some() || added < remaining)
+                    && !preferred
+                        .iter()
+                        .any(|candidate: &Candidate| candidate.address == address)
+                {
+                    let kind =
+                        existing.map_or(CandidateKind::Stun, |candidate| candidate.kind.clone());
+                    append_candidate(&mut preferred, kind, address);
+                    added += usize::from(existing.is_none());
+                }
+            }
+            for candidate in candidates {
+                append_candidate(&mut preferred, candidate.kind, candidate.address);
+            }
+            let candidates = preferred;
+            stats.port_guessing = !random_interfaces.is_empty();
+            // 额外端口由同轮主接口锚定，只承担一次低 TTL NAT 探测。
+            for primary in random_interfaces
+                .into_iter()
+                .cycle()
+                .take(config.probe_sockets.min(config.max_sockets - lanes.len()))
+            {
+                check(deadline, token)?;
+                let anchor = &lanes[primary];
+                let socket = match UdpSocket::bind(SocketAddr::new(anchor.local.ip(), 0)).await {
+                    Ok(socket) => socket,
+                    Err(_) => {
+                        stats.socket_failed += 1;
+                        break;
+                    }
+                };
+                let ttl = socket.ttl()?;
+                socket.set_ttl(2)?;
+                let lane = Lane {
+                    local: socket.local_addr()?,
+                    socket,
+                    public: anchor.public,
+                    mapping: None,
+                    announced_local: anchor.local,
+                    probe_ttl: Some(ttl),
+                };
+                lanes.push(lane);
+                stats.probe_sockets += 1;
+            }
+            if candidates.len() > crate::signaling::MAX_CANDIDATES {
+                return Err(RemoteError::Config("公告候选预算"));
+            }
             stats.sockets = lanes.len();
+            log::info!(
+                "PSN候选准备：端口强化={} socket={} 额外探测={} 分配失败={} STUN失败={}",
+                stats.port_guessing,
+                stats.sockets,
+                stats.probe_sockets,
+                stats.socket_failed,
+                stats.stun_failed
+            );
             let description = ConnectionDescription {
                 sid: identity.sid,
                 peer_sid: 0,
@@ -245,6 +331,8 @@ async fn gather_lane(
             local,
             public,
             mapping,
+            announced_local: local,
+            probe_ttl: None,
         },
         observation,
     ))
@@ -252,41 +340,34 @@ async fn gather_lane(
 fn add_candidates(
     lane: &Lane,
     observation: &stun::StunObservation,
-    allocation: PortAllocation,
-    config: &HolePunchConfig,
     candidates: &mut Vec<Candidate>,
 ) {
-    let mut append = |kind, address| {
-        if let Some(existing) = candidates.iter_mut().find(|c| c.address == address) {
-            // 直连公网接口的STUN地址与LOCAL相同，保留真实绑定角色用于证明校验。
-            if kind == CandidateKind::Local {
-                existing.kind = CandidateKind::Local;
-            }
-        } else {
-            candidates.push(Candidate {
-                kind,
-                address,
-                mapped: SocketAddr::new(
-                    if address.is_ipv4() {
-                        IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED)
-                    } else {
-                        IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED)
-                    },
-                    0,
-                ),
-            });
-        }
-    };
     for sample in &observation.samples {
-        append(CandidateKind::Stun, sample.mapped);
-    }
-    if let Some(sample) = observation.samples.last() {
-        for address in predicted_ports(sample.mapped, allocation, config.predictions) {
-            append(CandidateKind::Stun, address);
-        }
+        append_candidate(candidates, CandidateKind::Stun, sample.mapped);
     }
     if let Some(lease) = &lane.mapping {
-        append(CandidateKind::Static, lease.external());
+        append_candidate(candidates, CandidateKind::Static, lease.external());
     }
-    append(CandidateKind::Local, lane.local);
+    append_candidate(candidates, CandidateKind::Local, lane.local);
+}
+fn append_candidate(candidates: &mut Vec<Candidate>, kind: CandidateKind, address: SocketAddr) {
+    if let Some(existing) = candidates.iter_mut().find(|c| c.address == address) {
+        // 直连公网接口的STUN地址与LOCAL相同，保留真实绑定角色用于证明校验。
+        if kind == CandidateKind::Local {
+            existing.kind = CandidateKind::Local;
+        }
+    } else {
+        candidates.push(Candidate {
+            kind,
+            address,
+            mapped: SocketAddr::new(
+                if address.is_ipv4() {
+                    IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED)
+                } else {
+                    IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED)
+                },
+                0,
+            ),
+        });
+    }
 }

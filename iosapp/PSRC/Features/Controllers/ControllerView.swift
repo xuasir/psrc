@@ -56,7 +56,7 @@ struct ControllerView: View {
             controllerOverviewHeader
         } wideHeader: {
             compactWideOverviewHeader
-        } detail: { route in
+        } detail: { route, _ in
             switch route {
             case .connection:
                 ControllerConnectionDetailView(controllerStore: controllerStore)

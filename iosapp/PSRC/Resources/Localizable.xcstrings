@@ -1,59 +1,6 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
-    " · " : {
-
-    },
-    "·" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "·"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "·"
-          }
-        }
-      }
-    },
-    "· %@" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· %@"
-          }
-        }
-      }
-    },
-    "[%@]" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[%@]"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[%@]"
-          }
-        }
-      }
-    },
     "%@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -104,12 +51,18 @@
         }
       }
     },
-    "%@ %@" : {
+    "%@%%" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@%%"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ %2$@"
+            "state" : "translated",
+            "value" : "%@%%"
           }
         }
       }
@@ -127,22 +80,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@: %2$@"
-          }
-        }
-      }
-    },
-    "%@%%" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@%%"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@%%"
           }
         }
       }
@@ -176,6 +113,89 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "账号 ID"
+          }
+        }
+      }
+    },
+    "PS" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PS"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PS"
+          }
+        }
+      }
+    },
+    "PSN" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PSN"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PSN"
+          }
+        }
+      }
+    },
+    "PSRC" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PSRC"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PSRC"
+          }
+        }
+      }
+    },
+    "PSRC for iOS & iPadOS" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PSRC for iOS & iPadOS"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PSRC for iOS & iPadOS"
+          }
+        }
+      }
+    },
+    "[%@]" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "[%@]"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "[%@]"
           }
         }
       }
@@ -2056,13 +2076,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag controls to move them and pinch to resize. Each orientation saves separately."
+            "value" : "Drag controls to move them. Size and opacity apply to the whole controller. Each orientation saves separately."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拖动控件调整位置，双指缩放；横竖屏分别保存。"
+            "value" : "拖动控件调整位置；大小与透明度全局调节，横竖屏分别保存。"
           }
         }
       }
@@ -2073,13 +2093,166 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Move, resize and save portrait and landscape layouts"
+            "value" : "Move controls, adjust global size and opacity, and save each orientation"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拖动、缩放并分别保存横竖屏布局"
+            "value" : "拖动控件、全局调节大小与透明度，横竖屏分别保存"
+          }
+        }
+      }
+    },
+    "controller.layout.fusion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touch Fusion"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "触屏融合"
+          }
+        }
+      }
+    },
+    "controller.layout.fusion.aim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swipe to aim"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滑动视角区"
+          }
+        }
+      }
+    },
+    "controller.layout.fusion.aim_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swipe in a clear area on the right to turn the camera. The right stick centers when you stop."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在右侧空白触区滑动可转动视角，停手后右摇杆自动回中。"
+          }
+        }
+      }
+    },
+    "controller.layout.fusion.guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control Guide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "操作说明"
+          }
+        }
+      }
+    },
+    "controller.layout.fusion.move" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to move"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拖动移动区"
+          }
+        }
+      }
+    },
+    "controller.layout.fusion.move_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touch and drag in a clear area on the left. Hold your finger away from where it first landed to keep moving."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在左侧空白触区按住拖动可移动，手指保持偏移可持续移动。"
+          }
+        }
+      }
+    },
+    "controller.layout.fusion.region_enabled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable touch zone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启用触区"
+          }
+        }
+      }
+    },
+    "controller.layout.fusion.touchpad_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-tap to press the touchpad. Drag from the touch point to swipe."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双击点按触控板，按住触点拖动即可滑动。"
+          }
+        }
+      }
+    },
+    "controller.layout.global_settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Global settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全局设置"
           }
         }
       }
@@ -2260,13 +2433,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Control settings"
+            "value" : "Layout settings"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "控件设置"
+            "value" : "布局设置"
           }
         }
       }
@@ -2318,6 +2491,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "恢复当前方向布局"
+          }
+        }
+      }
+    },
+    "controller.layout.style" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gamepad layout"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手柄布局"
           }
         }
       }
@@ -3444,23 +3634,6 @@
         }
       }
     },
-    "controller.touch.mode_section" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Overlay Mode & Ergonomics"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "叠加模式与手感"
-          }
-        }
-      }
-    },
     "controller.touch.mode.full" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3546,6 +3719,23 @@
         }
       }
     },
+    "controller.touch.mode_section" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overlay Mode & Ergonomics"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "叠加模式与手感"
+          }
+        }
+      }
+    },
     "controller.touch.opacity" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3603,13 +3793,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Treat single tap as DualSense touchpad button click"
+            "value" : "Send a touchpad press on a single tap in DualSense Classic and Touchpad Only."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "单指轻点虚拟触控板时直接发送触控板按压事件"
+            "value" : "在 DualSense 经典和仅触控板模式下，单指轻点会发送触控板按压。"
           }
         }
       }
@@ -4487,13 +4677,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No consoles found. Refresh, check local network permission, or enter an address."
+            "value" : "No consoles found."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暂无发现结果。可刷新、检查局域网权限，或手动输入地址。"
+            "value" : "未发现主机。"
           }
         }
       }
@@ -5671,23 +5861,6 @@
         }
       }
     },
-    "host.remote_preparation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remote access preparation"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "异地连接准备"
-          }
-        }
-      }
-    },
     "host.remote.account_mismatch" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5830,13 +6003,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PSN connects to this account’s primary PS4. Pair that console locally with the same account, activate it as your primary PS4, and enable Remote Play and network wake in rest mode. Choose PSN to connect from another network."
+            "value" : "Activate this console as the pairing account’s primary PS4. In console settings, enable Remote Play, then enable network access and wake in rest mode."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PSN 连接当前账号的主 PS4。请先用同一账号在本地配对此主机，将它设为常用 PS4，并启用远程游玩与待机联网唤醒。异地连接时选择 PSN。"
+            "value" : "请将这台主机设为配对账号的常用 PS4，并在主机设置中开启远程游玩和待机联网唤醒。"
           }
         }
       }
@@ -5871,23 +6044,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请通过 PSN 发现选择支持自动配对的 PS5。"
-          }
-        }
-      }
-    },
-    "host.remote.stream_preparation" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remote pairing is complete. You can add a LAN, public or VPN address. iOS streaming will become available with media integration."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "远程配对已完成。当前可添加局域网、公网或 VPN 地址；iOS 串流功能按媒体接入进度开放。"
           }
         }
       }
@@ -6028,19 +6184,36 @@
         }
       }
     },
+    "host.stream_settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stream Settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "串流设置"
+          }
+        }
+      }
+    },
     "host.streaming_pending" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Manage pairing and connection routes after preparing your console. Streaming will be available in a future version."
+            "value" : "Streaming is unavailable in this environment."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "主机准备完成后可管理配对与连接方式。串流功能将在后续版本开放。"
+            "value" : "当前运行环境无法启动串流。"
           }
         }
       }
@@ -7371,73 +7544,6 @@
         }
       }
     },
-    "PS" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PS"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PS"
-          }
-        }
-      }
-    },
-    "PSN" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PSN"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PSN"
-          }
-        }
-      }
-    },
-    "PSRC" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PSRC"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PSRC"
-          }
-        }
-      }
-    },
-    "PSRC for iOS & iPadOS" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PSRC for iOS & iPadOS"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PSRC for iOS & iPadOS"
-          }
-        }
-      }
-    },
     "registration.account_id" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8118,23 +8224,6 @@
         }
       }
     },
-    "remote.account_id" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Account-ID (Base64)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Account-ID (Base64)"
-          }
-        }
-      }
-    },
     "remote.account.expires" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8165,6 +8254,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "账号与登录"
+          }
+        }
+      }
+    },
+    "remote.account_id" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account-ID (Base64)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account-ID (Base64)"
           }
         }
       }
@@ -10345,6 +10451,23 @@
         }
       }
     },
+    "settings.route.audioNetwork.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio and network"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音频与网络"
+          }
+        }
+      }
+    },
     "settings.route.audio_network.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10369,23 +10492,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Audio & Network"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音频与网络"
-          }
-        }
-      }
-    },
-    "settings.route.audioNetwork.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio and network"
           }
         },
         "zh-Hans" : {
@@ -11956,6 +12062,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "高质量 + MetalFX"
+          }
+        }
+      }
+    },
+    "·" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "·"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "·"
+          }
+        }
+      }
+    },
+    "· %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· %@"
           }
         }
       }

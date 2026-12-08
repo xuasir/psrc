@@ -8,26 +8,63 @@ final class PSRCStoreTests: XCTestCase {
         let name = "PSRC.LayoutTests.\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let store = PSRCControllerStore(defaults: defaults)
-        var history = PSVirtualLayoutEditHistory(store.preferences.touchLayouts ?? .init())
+        var history = PSVirtualLayoutEditHistory(store.preferences.touchLayouts ?? .init(),
+                                                scale: store.preferences.touchScale, opacity: store.preferences.touchOpacity)
         history.beginChange()
         var landscape = history.draft.landscape
-        landscape.controls["cross"] = .init(x: 0.7, y: 0.8, scale: 1.3, opacity: 0.5, hidden: true)
+        landscape.controls["cross"] = .init(x: 0.7, y: 0.8, hidden: true)
         history.update(landscape, orientation: .landscape)
+        history.updateScale(1.3); history.updateOpacity(0.5)
         history.endChange()
         XCTAssertNil(store.preferences.touchLayouts, "草稿保留在编辑器内")
+        XCTAssertEqual(store.preferences.touchScale, 1)
+        XCTAssertEqual(store.preferences.touchOpacity, 0.78)
         XCTAssertEqual(history.draft.portrait, .init())
         history.undo(); XCTAssertEqual(history.draft.landscape, .init())
+        XCTAssertEqual(history.scale, 1); XCTAssertEqual(history.opacity, 0.78)
         history.redo(); XCTAssertEqual(history.draft.landscape, landscape)
-        store.preferences.touchLayouts = history.draft
+        XCTAssertEqual(history.scale, 1.3); XCTAssertEqual(history.opacity, 0.5)
+        store.preferences = history.applying(to: store.preferences)
         let restored = PSRCControllerStore(defaults: defaults)
         XCTAssertEqual(restored.preferences.touchLayouts?.landscape, landscape)
         XCTAssertEqual(restored.preferences.touchLayouts?.portrait, .init())
+        XCTAssertEqual(restored.preferences.touchScale, 1.3)
+        XCTAssertEqual(restored.preferences.touchOpacity, 0.5)
         var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(store.preferences)) as? [String: Any])
         old.removeValue(forKey: "touchLayouts"); old["touchOpacity"] = 0.6
         defaults.set(try JSONSerialization.data(withJSONObject: old), forKey: "com.xuasir.psrc.ios.controller.v2")
         let migrated = PSRCControllerStore(defaults: defaults)
         XCTAssertNil(migrated.preferences.touchLayouts)
         XCTAssertEqual(migrated.preferences.touchOpacity, 0.6)
+    }
+
+    func testFusionLayoutSelectionAndEditsAreStoredSeparately() throws {
+        let name = "PSRC.FusionLayout.\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = PSRCControllerStore(defaults: defaults)
+        var classic = PSVirtualGamepadLayouts()
+        classic.landscape.preset = .compact
+        classic.portrait.controls["cross"] = .init(x: 0.8, y: 0.7)
+        store.preferences.touchLayouts = classic
+
+        let restored = PSRCControllerStore(defaults: defaults)
+        XCTAssertEqual(restored.preferences.gamepadStyle, .dualSense)
+        XCTAssertEqual(restored.preferences.layouts(for: .dualSense), classic)
+        restored.preferences.gamepadStyle = .fusion
+        var history = PSVirtualLayoutEditHistory(restored.preferences.layouts(for: .fusion))
+        var portrait = history.draft.portrait
+        portrait.controls["r2"] = .init(x: 0.9, y: 0.8)
+        history.update(portrait, orientation: .portrait)
+        XCTAssertEqual(restored.preferences.layouts(for: .fusion), .init())
+        restored.preferences = history.applying(to: restored.preferences, style: .fusion)
+
+        let saved = PSRCControllerStore(defaults: defaults)
+        XCTAssertEqual(saved.preferences.gamepadStyle, .fusion)
+        XCTAssertEqual(saved.preferences.layouts(for: .fusion).portrait, portrait)
+        XCTAssertEqual(saved.preferences.layouts(for: .fusion).landscape, .init())
+        saved.preferences.gamepadStyle = .dualSense
+        XCTAssertEqual(saved.preferences.layouts(for: .dualSense), classic)
+        XCTAssertEqual(saved.preferences.layouts(for: .fusion).portrait, portrait)
     }
 
     func testVirtualLayoutEditingMovesControlsAndReleasesHeldInput() throws {
@@ -171,6 +208,124 @@ final class PSRCStoreTests: XCTestCase {
         stream.state = .connecting(hostName: "Fixture")
         XCTAssertEqual(controller.virtualInputSnapshot, .init())
         stream.unbindVirtualController()
+    }
+
+    func testFusionTouchesKeepTheirOwnersAndAimReturnsToCenter() async throws {
+        let surface = PSVirtualGamepadSurfaceView()
+        surface.frame = CGRect(x: 0, y: 0, width: 852, height: 393)
+        surface.mode = .fullGamepad
+        surface.style = .fusion
+        surface.hapticsEnabled = false
+        surface.tapToClick = false
+        surface.setNeedsLayout()
+        surface.layoutIfNeeded()
+        var snapshot = PSControllerInputSnapshot()
+        surface.onInput = { snapshot = $0 }
+        let fingers = (0..<8).map { _ in NSObject() }
+        func key(_ index: Int) -> ObjectIdentifier { ObjectIdentifier(fingers[index]) }
+        func control(_ id: String) throws -> PSVirtualGamepadGeometry.Control {
+            try XCTUnwrap(surface.controls.first { $0.id == id })
+        }
+        let l = try XCTUnwrap(control("leftStick").inputRegion)
+        let r = try XCTUnwrap(control("rightStick").inputRegion)
+        let left = CGPoint(x: l.midX + 30, y: l.minY + 16)
+        let right = CGPoint(x: r.midX - 30, y: r.minY + 16)
+        let trigger = try control("r2").frame
+        let pad = try control("touchpad").frame
+        let r2 = CGPoint(x: trigger.midX, y: trigger.midY)
+
+        surface.beginPointer(key(0), at: r2, timestamp: 1)
+        surface.beginPointer(key(1), at: left, timestamp: 1)
+        surface.beginPointer(key(2), at: right, timestamp: 1)
+        XCTAssertEqual(snapshot.leftStickX, 0)
+        XCTAssertEqual(snapshot.rightStickX, 0)
+        surface.movePointer(key(1), to: CGPoint(x: left.x + 42, y: left.y), timestamp: 1.016)
+        surface.movePointer(key(2), to: CGPoint(x: right.x + 8, y: right.y - 4), timestamp: 1.016)
+        XCTAssertEqual(snapshot.leftStickX, 1)
+        XCTAssertGreaterThan(snapshot.rightStickX, 0)
+        XCTAssertGreaterThan(snapshot.rightStickY, 0)
+        XCTAssertEqual(snapshot.pressedButtons, [.r2])
+
+        surface.beginPointer(key(3), at: right, timestamp: 1.017)
+        surface.beginPointer(key(4), at: r2, timestamp: 1.017)
+        let padCenter = CGPoint(x: pad.midX, y: pad.midY)
+        surface.beginPointer(key(5), at: padCenter, timestamp: 1.017)
+        surface.beginPointer(key(6), at: padCenter, timestamp: 1.017)
+        surface.movePointer(key(5), to: CGPoint(x: pad.midX - 15, y: pad.midY), timestamp: 1.018)
+        surface.movePointer(key(6), to: CGPoint(x: pad.midX + 15, y: pad.midY), timestamp: 1.018)
+        surface.beginPointer(key(7), at: CGPoint(x: surface.bounds.midX, y: right.y), timestamp: 1.017)
+        surface.movePointer(key(0), to: right, timestamp: 1.018)
+        surface.endPointer(key(0), timestamp: 1.019)
+        XCTAssertEqual(snapshot.pressedButtons, [.r2])
+        XCTAssertEqual(snapshot.touches.count, 1)
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(snapshot.rightStickX, 0)
+        XCTAssertEqual(snapshot.rightStickY, 0)
+        XCTAssertEqual(snapshot.leftStickX, 1)
+        XCTAssertEqual(snapshot.pressedButtons, [.r2])
+        XCTAssertEqual(snapshot.touches.count, 1)
+
+        surface.endPointer(key(2), timestamp: 1.1)
+        surface.movePointer(key(3), to: CGPoint(x: right.x - 20, y: right.y), timestamp: 1.12)
+        surface.movePointer(key(7), to: right, timestamp: 1.12)
+        XCTAssertEqual(snapshot.rightStickX, 0)
+        surface.style = .dualSense
+        surface.setNeedsLayout()
+        surface.layoutIfNeeded()
+        XCTAssertEqual(snapshot, .init())
+    }
+
+    func testFusionTouchpadPointRecognizesDoubleTapAndDrag() throws {
+        let surface = PSVirtualGamepadSurfaceView()
+        surface.frame = CGRect(x: 0, y: 0, width: 852, height: 393)
+        surface.mode = .fullGamepad
+        surface.style = .fusion
+        surface.hapticsEnabled = false
+        surface.tapToClick = false
+        surface.setNeedsLayout()
+        surface.layoutIfNeeded()
+        var snapshot = PSControllerInputSnapshot()
+        surface.onInput = { snapshot = $0 }
+        let finger = NSObject(), key = ObjectIdentifier(finger)
+        let pad = try XCTUnwrap(surface.controls.first { $0.kind == .touchpadPoint })
+        let center = CGPoint(x: pad.frame.midX, y: pad.frame.midY)
+
+        func tap(at time: TimeInterval) {
+            surface.beginPointer(key, at: center, timestamp: time)
+            surface.endPointer(key, timestamp: time + 0.06)
+        }
+
+        tap(at: 1)
+        XCTAssertEqual(snapshot, .init())
+        tap(at: 1.2)
+        XCTAssertEqual(snapshot.pressedButtons, [.touchpadClick])
+        XCTAssertTrue(snapshot.touches.isEmpty)
+        surface.cancelAll()
+        XCTAssertEqual(snapshot, .init())
+
+        tap(at: 2)
+        tap(at: 2.5)
+        XCTAssertEqual(snapshot, .init())
+        surface.beginPointer(key, at: center, timestamp: 2.65)
+        surface.movePointer(key, to: CGPoint(x: center.x + 3, y: center.y), timestamp: 2.66)
+        XCTAssertTrue(snapshot.touches.isEmpty)
+        surface.movePointer(key, to: CGPoint(x: center.x + 12, y: center.y), timestamp: 2.67)
+        let start = try XCTUnwrap(snapshot.touches.first)
+        XCTAssertEqual(start.x, 0.5)
+        XCTAssertEqual(start.y, 0.5)
+        surface.movePointer(key, to: CGPoint(x: center.x + 50, y: center.y - 26), timestamp: 2.68)
+        let moved = try XCTUnwrap(snapshot.touches.first)
+        XCTAssertEqual(moved.id, start.id)
+        XCTAssertGreaterThan(moved.x, start.x)
+        XCTAssertLessThan(moved.y, start.y)
+        XCTAssertTrue(snapshot.pressedButtons.isEmpty)
+        surface.endPointer(key, timestamp: 2.7)
+        XCTAssertEqual(snapshot, .init())
+
+        tap(at: 3)
+        surface.cancelAll()
+        tap(at: 3.2)
+        XCTAssertEqual(snapshot, .init())
     }
 
     func testAutomaticConnectionUsesSavedAddressAndKeepsExplicitPSN() {

@@ -46,6 +46,7 @@ async fn pair_only_registers_and_releases_resources_or_cancels_before_commit() {
             signal: psn::config(),
             holepunch: HolePunchConfig {
                 stun: stun::StunConfig {
+                    discovery_url: None,
                     servers: vec![],
                     ..Default::default()
                 },

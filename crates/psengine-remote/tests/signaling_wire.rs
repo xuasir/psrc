@@ -128,3 +128,35 @@ fn real_psn_48_hex_client_duid_member_notifications_parse_and_reject_malformed_i
         );
     }
 }
+
+#[test]
+fn expanded_candidate_list_roundtrips_with_count_and_byte_limits() {
+    let body = vectors()["cases"][0]["body"].as_str().unwrap().to_string();
+    let mut message = SessionMessage::parse(&format!("ver=1.0, type=text, body={body}")).unwrap();
+    let template = message.connection.as_ref().unwrap().candidates[0].clone();
+    message.connection.as_mut().unwrap().candidates = (0..MAX_CANDIDATES)
+        .map(|index| {
+            let mut candidate = template.clone();
+            candidate.address.set_port(40000 + index as u16);
+            candidate
+        })
+        .collect();
+    let encoded = message.payload().unwrap();
+    assert!(encoded.len() < MAX_MESSAGE);
+    assert_eq!(SessionMessage::parse(&encoded).unwrap(), message);
+    let mut broken: Value = serde_json::from_str(encoded.split_once("body=").unwrap().1).unwrap();
+    let extra = broken["connRequest"]["candidate"][0].clone();
+    broken["connRequest"]["candidate"]
+        .as_array_mut()
+        .unwrap()
+        .push(extra);
+    assert!(SessionMessage::parse(&format!("ver=1.0, type=text, body={broken}")).is_err());
+    message
+        .connection
+        .as_mut()
+        .unwrap()
+        .candidates
+        .push(template);
+    assert!(message.payload().is_err());
+    assert!(SessionMessage::parse(&"x".repeat(MAX_MESSAGE + 1)).is_err());
+}

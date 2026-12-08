@@ -1,5 +1,6 @@
 use psengine_remote::holepunch::{
-    allocation, predicted_ports, stun::MappingSample, PortAllocation,
+    allocation, neighboring_ports, predicted_ports, stun::MappingSample, HolePunchConfig,
+    PortAllocation,
 };
 
 fn samples(ordinals: &[usize], ports: &[u16]) -> Vec<MappingSample> {
@@ -87,5 +88,53 @@ fn predictions_keep_budget_and_valid_ports_for_extreme_steps() {
                 assert!(!predicted[..index].contains(value));
             }
         }
+    }
+}
+
+#[test]
+fn neighboring_guesses_wrap_keep_order_and_default_resource_bounds() {
+    for (base, expected) in [
+        (4000, [4000, 4001, 3999, 4002, 3998]),
+        (1024, [1024, 1025, 65535, 1026, 65534]),
+        (65535, [65535, 1024, 65534, 1025, 65533]),
+    ] {
+        let address = format!("203.0.113.8:{base}").parse().unwrap();
+        let guesses = neighboring_ports(address, usize::MAX);
+        assert_eq!(guesses.len(), 126);
+        assert_eq!(
+            guesses[..5].iter().map(|a| a.port()).collect::<Vec<_>>(),
+            expected
+        );
+        for (index, value) in guesses.iter().enumerate() {
+            assert_eq!(value.ip(), address.ip());
+            assert!((1024..=65535).contains(&value.port()));
+            assert!(!guesses[..index].contains(value));
+        }
+    }
+    let config = HolePunchConfig::default();
+    assert_eq!(
+        (
+            config.port_guesses,
+            config.probe_sockets,
+            config.max_sockets
+        ),
+        (75, 250, 256)
+    );
+    config.validate().unwrap();
+    for config in [
+        HolePunchConfig {
+            max_sockets: 513,
+            ..Default::default()
+        },
+        HolePunchConfig {
+            port_guesses: 127,
+            ..Default::default()
+        },
+        HolePunchConfig {
+            max_targets: 65537,
+            ..Default::default()
+        },
+    ] {
+        assert!(config.validate().is_err());
     }
 }
