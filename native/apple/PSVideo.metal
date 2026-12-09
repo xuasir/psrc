@@ -9,7 +9,38 @@ struct VideoUniforms {
     float4 primary0;
     float4 primary1;
     float4 primary2;
+    float4 deband;
 };
+uint psPixelHash(uint2 pixel) {
+    uint value = pixel.x * 1973u + pixel.y * 9277u + 89173u;
+    value = (value ^ (value >> 16)) * 2246822519u;
+    return value ^ (value >> 13);
+}
+float4 psReadClamped(texture2d<float, access::read> image, int2 pixel) {
+    return image.read(uint2(clamp(pixel, int2(0), int2(image.get_width()-1, image.get_height()-1))));
+}
+// 源平面只平滑小幅码值阶梯，四邻域差同时保护真实边缘；颗粒在最终显示阶段添加。
+kernel void psVideoDeband(texture2d<float, access::read> source [[texture(0)]],
+                          texture2d<float, access::write> target [[texture(1)]],
+                          constant float4 &parameters [[buffer(0)]], uint2 pixel [[thread_position_in_grid]]) {
+    if(pixel.x >= target.get_width() || pixel.y >= target.get_height()) return;
+    float4 center = source.read(pixel);
+    uint random = psPixelHash(pixel), radius = uint(max(1.0f, parameters.y));
+    int2 offset = int2(1 + random % radius, 1 + (random >> 8) % radius), point = int2(pixel);
+    float4 a=psReadClamped(source,point+offset), b=psReadClamped(source,point-offset);
+    float4 c=psReadClamped(source,point+int2(-offset.y,offset.x)), d=psReadClamped(source,point+int2(offset.y,-offset.x));
+    float4 average=(a+b+c+d)*0.25;
+    float4 maximum=max(max(abs(a-center),abs(b-center)),max(abs(c-center),abs(d-center)));
+    bool4 smooth=(maximum <= parameters.x*2) & (abs(average-center) <= parameters.x);
+    target.write(select(center,average,smooth),pixel);
+}
+float3 psDisplayDither(float3 color, float grain, float2 position) {
+    if(grain <= 0) return color;
+    // 固定像素图样避免静止画面闪烁；以显示编码的局部斜率控制线性空间噪声。
+    float noise=float(psPixelHash(uint2(position)))/4294967295.0-0.5;
+    float3 slope=max(float3(1.0/12.92), (2.4/1.055)*pow(max(color,0.0),float3(1.0-1.0/2.4)));
+    return max(color + noise*grain*slope,0.0);
+}
 struct VertexOut { float4 position [[position]]; float2 uv; };
 vertex VertexOut psVideoVertex(uint id [[vertex_id]], constant VideoUniforms &u [[buffer(0)]]) {
     const float2 positions[] = {{-1,-1},{1,-1},{-1,1},{1,1}};
@@ -59,8 +90,18 @@ fragment float4 psVideoFragment(VertexOut in [[stage_in]], texture2d<float> luma
         float peak=max(max(linear.r,linear.g),linear.b), limit=u.processing.y, knee=limit*0.75;
         if(peak>knee) { float mapped=limit-limit*0.25*exp(-(peak-knee)/(limit*0.25)); linear*=mapped/max(peak,1e-6); }
     }
-    return float4(max(linear,0.0),1);
+    return float4(psDisplayDither(max(linear,0.0),u.deband.z,in.position.xy),1);
 }
-fragment float4 psVideoTextureFragment(VertexOut in [[stage_in]], texture2d<float> image [[texture(0)]], sampler s [[sampler(0)]]) {
-    return image.sample(s,in.uv);
+fragment float4 psVideoTextureFragment(VertexOut in [[stage_in]], texture2d<float> image [[texture(0)]], sampler s [[sampler(0)]], constant VideoUniforms &u [[buffer(0)]]) {
+    float3 color=image.sample(s,in.uv).rgb;
+    if(u.processing.z>0) {
+        float2 delta=1.0/float2(image.get_width(),image.get_height());
+        float3 blur=(image.sample(s,in.uv+float2(delta.x,0)).rgb+image.sample(s,in.uv-float2(delta.x,0)).rgb+
+                     image.sample(s,in.uv+float2(0,delta.y)).rgb+image.sample(s,in.uv-float2(0,delta.y)).rgb)*0.25;
+        float limit=0.08*max(1.0,max(max(color.r,color.g),color.b));
+        color=max(color+clamp(color-blur,-limit,limit)*u.processing.z,0.0);
+        float peak=max(max(color.r,color.g),color.b);
+        if(u.processing.x>0 && peak>u.processing.y) color*=u.processing.y/peak;
+    }
+    return float4(psDisplayDither(color,u.deband.z,in.position.xy),1);
 }

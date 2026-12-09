@@ -253,6 +253,33 @@ impl Connection {
             .take()
             .ok_or(RemoteError::Phase("socket已回收"))?)
     }
+    pub(super) fn complete_http_response(
+        &mut self,
+        deadline: Instant,
+        token: &CancellationToken,
+    ) -> Result<()> {
+        self.remaining(deadline, token)?;
+        if !matches!(self.phase, Phase::Open | Phase::Finished)
+            || self.receiver.has_gap()
+            || !self.events.is_empty()
+            || self.switch.is_some()
+        {
+            return Err(RemoteError::Phase("完整HTTP响应后可结束RUDP事务"));
+        }
+        // 完整响应证明请求送达；等待 FINISH 前退休旧请求，保留收尾 ACK 的发送序号。
+        self.sender = Sender::new(self.sender.next);
+        Ok(())
+    }
+    pub(super) fn finish_http_locally(
+        &mut self,
+        deadline: Instant,
+        token: &CancellationToken,
+    ) -> Result<()> {
+        // 移交前重新检查取消、总期限和接收边界。
+        self.complete_http_response(deadline, token)?;
+        self.phase = Phase::Finished;
+        Ok(())
+    }
     pub fn close(&mut self) {
         self.socket = None;
         self.phase = Phase::Closed;

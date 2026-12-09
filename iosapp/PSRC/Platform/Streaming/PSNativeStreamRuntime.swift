@@ -62,7 +62,7 @@ final class PSNativeStreamRuntime {
         audio = PSNativeAudio(session: handle.session, generation: handle.generation, settings: audioSettings, warning: { message in
             Task { await onEvent(.warning(message)) }
         }, microphoneState: { muted in Task { await onEvent(.microphoneMuted(muted)) } })
-        renderer.configure(.init(aspect: video.aspectMode, preset: video.renderPreset, displayP3: video.displayP3Enabled, sharpening: video.sharpening, toneMapping: video.hdrToneMapping))
+        renderer.configure(.init(aspect: video.aspectMode, preset: video.renderPreset, displayP3: video.displayP3Enabled, sharpening: video.sharpening, toneMapping: video.hdrToneMapping, deband: video.deband))
     }
     func start() {
         guard pollTask == nil, !stopping else { return }
@@ -107,7 +107,7 @@ final class PSNativeStreamRuntime {
         monitor.start(queue: DispatchQueue(label: "com.xuasir.psrc.network"))
     }
     func updateVideo(_ video: PSVideoTargetConfig, headroom: Float) {
-        renderer.configure(.init(aspect: video.aspectMode, preset: video.renderPreset, displayP3: video.displayP3Enabled, sharpening: video.sharpening, toneMapping: video.hdrToneMapping, headroom: headroom))
+        renderer.configure(.init(aspect: video.aspectMode, preset: video.renderPreset, displayP3: video.displayP3Enabled, sharpening: video.sharpening, toneMapping: video.hdrToneMapping, headroom: headroom, deband: video.deband))
     }
     private func beginGeneration(_ generation: UInt64) async {
         self.generation = generation

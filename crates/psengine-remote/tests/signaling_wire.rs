@@ -36,7 +36,7 @@ fn peculiar_peer_field_is_repaired_without_modifying_escaped_strings() {
     value["extension"] = json!("a \"localPeerAddr\":, inside a string");
     assert!(SessionMessage::parse(&format!("ver=1.0, type=text, body={value}")).is_ok());
     for (field, bad) in [
-        ("skey", json!("")),
+        ("skey", json!(STANDARD.encode([1; 15]))),
         ("localHashedId", json!(STANDARD.encode([1; 19]))),
         ("sid", json!(65536)),
         ("candidate", json!([])),
@@ -49,6 +49,23 @@ fn peculiar_peer_field_is_repaired_without_modifying_escaped_strings() {
     let mut broken = value;
     broken["reqId"] = json!(-1);
     assert!(SessionMessage::parse(&format!("ver=1.0, type=text, body={broken}")).is_err());
+}
+
+#[test]
+fn reference_empty_skey_is_zero_filled_for_offer_and_accept() {
+    // example 的 Base64 解码接受空 skey，calloc 保持其 16 字节全零。
+    for action in ["OFFER", "ACCEPT"] {
+        let mut body: Value =
+            serde_json::from_str(vectors()["cases"][0]["body"].as_str().unwrap()).unwrap();
+        body["action"] = json!(action);
+        body["connRequest"]["skey"] = json!("");
+        let message = SessionMessage::parse(&format!("ver=1.0, type=text, body={body}")).unwrap();
+        assert_eq!(&*message.connection.as_ref().unwrap().key, &[0; 16]);
+        assert_eq!(
+            SessionMessage::parse(&message.payload().unwrap()).unwrap(),
+            message
+        );
+    }
 }
 #[test]
 fn notification_scopes_and_app_psn_identity_are_preserved_and_secrets_redacted() {

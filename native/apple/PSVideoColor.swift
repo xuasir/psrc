@@ -11,10 +11,11 @@ struct PSVideoUniforms: Sendable {
     var primary0 = SIMD4<Float>(1, 0, 0, 0)
     var primary1 = SIMD4<Float>(0, 1, 0, 0)
     var primary2 = SIMD4<Float>(0, 0, 1, 0)
+    var deband = SIMD4<Float>(repeating: 0)
 }
 
 enum PSVideoColor {
-    static func uniforms(frame: PSDecodedVideoFrame, displayP3: Bool, headroom: Float, sharpening: Double, quality: Bool) -> PSVideoUniforms {
+    static func uniforms(frame: PSDecodedVideoFrame, displayP3: Bool, headroom: Float, sharpening: Double, quality: Bool, deband: PSVideoDebandMode = .off) -> PSVideoUniforms {
         let buffer = frame.pixelBuffer
         let format = CVPixelBufferGetPixelFormatType(buffer)
         let tenBit = [kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr10BiPlanarFullRange].contains(format)
@@ -33,6 +34,7 @@ enum PSVideoColor {
         else if matrix == kCVImageBufferYCbCrMatrix_ITU_R_2020 as String || bt2020 { result.coefficients = SIMD4(0.2627, 0.0593, 0, 0) }
         let transferCode: Float = transfer == kCVImageBufferTransferFunction_ITU_R_2100_HLG as String ? 2 : hdr ? 1 : 0
         result.processing = SIMD4(transferCode, max(1, headroom), Float(sharpening.clamped(to: 0...1)), quality ? 1 : 0)
+        result.deband = SIMD4(deband.threshold, deband.radius, deband.grain, 0)
         let conversion: simd_float3x3
         if bt2020 {
             conversion = displayP3

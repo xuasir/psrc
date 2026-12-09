@@ -131,7 +131,7 @@ impl Factory {
         io::write(&mut stream, request.as_bytes(), deadline, token)?;
         let (header, tail) = io::read_header(&mut stream, deadline, token)?;
         if let ControlStream::Rudp(mut stream) = stream {
-            // session响应完整收齐后等待FINISH，再交回原socket供ctrl握手。
+            // session 响应完整收齐后有限等待 FINISH，再交回原 socket 供 ctrl 握手。
             let (_, fields) = session::parse_http_headers(&header)?;
             if session::header(&fields, "transfer-encoding").is_some() {
                 return Err(session::protocol("session需要Content-Length承载"));

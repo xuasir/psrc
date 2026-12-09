@@ -137,20 +137,30 @@ impl RudpStream {
         result
     }
     fn finish_http_inner(&mut self, deadline: Instant) -> Result<()> {
-        self.acknowledge(deadline)?;
-        while !self.connection.is_finished() {
-            match self.connection.poll(deadline, &self.token)? {
-                Some(event) => {
-                    if let Err(error) = self.collect(event) {
-                        self.close();
-                        return Err(error);
-                    }
+        if self.bytes.len() != self.offset {
+            return Err(RemoteError::Invalid("HTTP结束仍有未消费字节"));
+        }
+        if !self.events.is_empty() {
+            return Err(RemoteError::Phase("HTTP结束仍有未消费事件"));
+        }
+        self.connection
+            .complete_http_response(deadline, &self.token)?;
+        // example 有限重发 ACK，遗漏 FINISH 时继续完整响应后的原端口交接。
+        let config = self.connection.config().clone();
+        for _ in 0..config.handshake_attempts {
+            self.acknowledge(deadline)?;
+            let end = deadline.min(Instant::now() + config.handshake_wait);
+            while !self.connection.is_finished() {
+                match self.connection.poll(end, &self.token)? {
+                    Some(event) => self.collect(event)?,
+                    None => break,
                 }
-                None if !self.connection.is_finished() => {
-                    self.connection.close();
-                    return Err(RemoteError::Timeout("HTTP FINISH"));
-                }
-                None => {}
+            }
+            if self.connection.is_finished() {
+                break;
+            }
+            if Instant::now() >= deadline {
+                return Err(RemoteError::Timeout("HTTP FINISH"));
             }
         }
         while let Some(event) = self.connection.take_event() {
@@ -162,6 +172,14 @@ impl RudpStream {
         if self.bytes.len() != self.offset {
             self.connection.close();
             return Err(RemoteError::Invalid("HTTP结束仍有未消费字节"));
+        }
+        if !self.events.is_empty() {
+            return Err(RemoteError::Phase("HTTP结束仍有未消费事件"));
+        }
+        let missing_finish = !self.connection.is_finished();
+        self.connection.finish_http_locally(deadline, &self.token)?;
+        if missing_finish {
+            log::warn!("PSN RUDP HTTP：FINISH 等待超时，完整响应后继续原端口握手");
         }
         Ok(())
     }

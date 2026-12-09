@@ -58,6 +58,14 @@ pub fn family(profile: Profile) -> RegistrationCipherFamily {
     }
 }
 pub fn register_profile(socket: UdpSocket, server: &psn::Mock, profile: Profile) -> UdpSocket {
+    register_profile_with_finish(socket, server, profile, true)
+}
+pub fn register_profile_with_finish(
+    socket: UdpSocket,
+    server: &psn::Mock,
+    profile: Profile,
+    finish: bool,
+) -> UdpSocket {
     let mut peer = rudp_peer::Peer::handshake(socket, 0xffff, false);
     let header = peer.header();
     assert!(header.starts_with(&format!("POST {} HTTP/1.1", profile.request_path())));
@@ -135,7 +143,11 @@ pub fn register_profile(socket: UdpSocket, server: &psn::Mock, profile: Profile)
         ]
         .concat(),
     );
-    peer.finish()
+    if finish {
+        peer.finish()
+    } else {
+        peer.socket
+    }
 }
 pub struct ControlPeer {
     pub udp: rudp_peer::Peer,
@@ -148,6 +160,14 @@ impl ControlPeer {
         Self::start_profile(socket, nonce, Profile::Ps5V1)
     }
     pub fn start_profile(socket: UdpSocket, nonce: [u8; 16], profile: Profile) -> Self {
+        Self::start_profile_with_finish(socket, nonce, profile, true)
+    }
+    pub fn start_profile_with_finish(
+        socket: UdpSocket,
+        nonce: [u8; 16],
+        profile: Profile,
+        finish: bool,
+    ) -> Self {
         let mut udp = rudp_peer::Peer::handshake(socket, 100, false);
         assert!(udp.header().starts_with("GET /sie/"));
         udp.write(
@@ -157,7 +177,8 @@ impl ControlPeer {
             )
             .as_bytes(),
         );
-        let mut udp = rudp_peer::Peer::handshake(udp.finish(), 200, false);
+        let socket = if finish { udp.finish() } else { udp.socket };
+        let mut udp = rudp_peer::Peer::handshake(socket, 200, false);
         let header = udp.header();
         let cipher = SessionCipher::new(family(profile), nonce, [5; 16]);
         let auth = header

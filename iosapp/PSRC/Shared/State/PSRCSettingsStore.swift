@@ -106,6 +106,13 @@ enum SettingsSearchCatalog: Sendable {
             keywords: ["metal", "metalfx", "upscale", "sharp", "aspect", "缩放", "比例", "锐化", "渲染"]
         ),
         SettingsSearchEntry(
+            id: "video-deband",
+            route: .video,
+            titleKey: "settings.video.deband",
+            subtitleKey: "settings.video.deband_hint",
+            keywords: ["deband", "banding", "gradient", "去色带", "色阶", "渐变", "暗部"]
+        ),
+        SettingsSearchEntry(
             id: "audio-speech",
             route: .audioNetwork,
             titleKey: "settings.audio.speech_section",

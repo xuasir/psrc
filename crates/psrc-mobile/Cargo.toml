@@ -15,6 +15,7 @@ app-session = { path = "../app-session" }
 psrc-media = { path = "../psrc-media" }
 psengine-remote = { path = "../psengine-remote" }
 tokio.workspace = true
+log.workspace = true
 base64 = "0.22.1"
 psengine-discovery = { path = "../psengine-discovery" }
 psengine-registry = { path = "../psengine-registry" }

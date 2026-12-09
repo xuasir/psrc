@@ -335,6 +335,11 @@ struct PSVideoTargetConfig: Equatable, Codable, Sendable {
     var displayP3Enabled: Bool
     var sharpening: Double
     var hdrToneMapping: PSHDRToneMappingMode = .automatic
+    var deband: PSVideoDebandMode = .off
+
+    private enum CodingKeys: String, CodingKey {
+        case resolution, fps, bitrateMbps, codec, aspectMode, renderPreset, displayP3Enabled, sharpening, hdrToneMapping, deband
+    }
 
     static func defaults(for target: PSStreamTargetProfile) -> PSVideoTargetConfig {
         switch target {
@@ -372,6 +377,23 @@ struct PSVideoTargetConfig: Equatable, Codable, Sendable {
                 sharpening: 0.30
             )
         }
+    }
+}
+
+extension PSVideoTargetConfig {
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        resolution = try values.decode(PSVideoResolution.self, forKey: .resolution)
+        fps = try values.decode(PSVideoFPS.self, forKey: .fps)
+        bitrateMbps = try values.decode(Double.self, forKey: .bitrateMbps)
+        codec = try values.decode(PSVideoCodec.self, forKey: .codec)
+        aspectMode = try values.decode(PSVideoAspectMode.self, forKey: .aspectMode)
+        renderPreset = try values.decode(PSMetalRenderPreset.self, forKey: .renderPreset)
+        displayP3Enabled = try values.decode(Bool.self, forKey: .displayP3Enabled)
+        sharpening = try values.decode(Double.self, forKey: .sharpening)
+        // 旧档案保留原画质配置，新增显示处理采用明确默认值。
+        hdrToneMapping = try values.decodeIfPresent(PSHDRToneMappingMode.self, forKey: .hdrToneMapping) ?? .automatic
+        deband = try values.decodeIfPresent(PSVideoDebandMode.self, forKey: .deband) ?? .off
     }
 }
 

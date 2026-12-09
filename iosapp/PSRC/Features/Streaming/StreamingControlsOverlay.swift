@@ -71,8 +71,12 @@ struct PSStreamingControlsOverlay: View {
 
             // 独立画面与渲染浮窗面板
             if streamStore.showsPicturePanel {
-                pictureSettingsFloatingPanel
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                GeometryReader { proxy in
+                    pictureSettingsFloatingPanel(maxHeight: max(120, proxy.size.height - 24))
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 
             // 独立详细诊断浮窗面板
@@ -266,7 +270,7 @@ struct PSStreamingControlsOverlay: View {
 
     // MARK: - 独立画面与渲染浮窗
 
-    private var pictureSettingsFloatingPanel: some View {
+    private func pictureSettingsFloatingPanel(maxHeight: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(psLocalizedString("stream.rail.render"))
@@ -288,67 +292,95 @@ struct PSStreamingControlsOverlay: View {
                 .accessibilityLabel(psLocalizedString("common.close"))
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text(psLocalizedString("stream.rail.aspect"))
-                    .psFont(.caption, weight: .semibold)
-                    .foregroundStyle(PSThemePalette.darkTextSecondary)
-                HStack(spacing: 8) {
-                    ForEach(PSVideoAspectMode.allCases) { mode in
-                        let selected = streamStore.aspectMode == mode
-                        Button {
-                            streamStore.aspectMode = mode
-                        } label: {
-                            Text(aspectLabel(mode))
-                                .psFont(.caption, weight: .semibold)
-                                .foregroundStyle(selected ? PSThemePalette.onBrand : PSThemePalette.darkTextPrimary)
-                                .frame(maxWidth: .infinity, minHeight: PSControlMetrics.minimumHitTarget)
-                                .background(
-                                    selected ? PSThemePalette.brand : PSThemePalette.color(hex: PSThemePaletteHex.filterTrackDark),
-                                    in: RoundedRectangle(cornerRadius: PSLayoutPolicy.rowRadius, style: .continuous)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(psLocalizedString("settings.video.render_preset"))
-                    .psFont(.caption, weight: .semibold)
-                    .foregroundStyle(PSThemePalette.darkTextSecondary)
-                VStack(spacing: 6) {
-                    ForEach(PSMetalRenderPreset.allCases) { preset in
-                        let selected = streamStore.renderPreset == preset
-                        Button {
-                            streamStore.renderPreset = preset
-                        } label: {
-                            HStack {
-                                Text(renderPresetLabel(preset))
-                                    .psFont(.subheadline, weight: selected ? .semibold : .regular)
-                                    .foregroundStyle(PSThemePalette.darkTextPrimary)
-                                Spacer()
-                                if selected {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundStyle(PSThemePalette.darkBrandAccent)
+            // 横屏与辅助字号下滚动内容，关闭按钮保持可触达。
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(psLocalizedString("stream.rail.aspect"))
+                            .psFont(.caption, weight: .semibold)
+                            .foregroundStyle(PSThemePalette.darkTextSecondary)
+                        HStack(spacing: 8) {
+                            ForEach(PSVideoAspectMode.allCases) { mode in
+                                let selected = streamStore.aspectMode == mode
+                                Button {
+                                    streamStore.aspectMode = mode
+                                } label: {
+                                    Text(aspectLabel(mode))
+                                        .psFont(.caption, weight: .semibold)
+                                        .foregroundStyle(selected ? PSThemePalette.onBrand : PSThemePalette.darkTextPrimary)
+                                        .frame(maxWidth: .infinity, minHeight: PSControlMetrics.minimumHitTarget)
+                                        .background(
+                                            selected ? PSThemePalette.brand : PSThemePalette.color(hex: PSThemePaletteHex.filterTrackDark),
+                                            in: RoundedRectangle(cornerRadius: PSLayoutPolicy.rowRadius, style: .continuous)
+                                        )
                                 }
+                                .buttonStyle(.plain)
                             }
-                            .padding(.horizontal, 12)
-                            .frame(maxWidth: .infinity, minHeight: PSControlMetrics.minimumHitTarget)
-                            .background(
-                                selected
-                                    ? PSThemePalette.brand.opacity(0.32)
-                                    : PSThemePalette.color(hex: PSThemePaletteHex.filterTrackDark),
-                                in: RoundedRectangle(cornerRadius: PSLayoutPolicy.rowRadius, style: .continuous)
-                            )
                         }
-                        .buttonStyle(.plain)
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(psLocalizedString("settings.video.render_preset"))
+                            .psFont(.caption, weight: .semibold)
+                            .foregroundStyle(PSThemePalette.darkTextSecondary)
+                        VStack(spacing: 6) {
+                            ForEach(PSMetalRenderPreset.allCases) { preset in
+                                let selected = streamStore.renderPreset == preset
+                                Button {
+                                    streamStore.renderPreset = preset
+                                } label: {
+                                    HStack {
+                                        Text(renderPresetLabel(preset))
+                                            .psFont(.subheadline, weight: selected ? .semibold : .regular)
+                                            .foregroundStyle(PSThemePalette.darkTextPrimary)
+                                        Spacer()
+                                        if selected {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 12, weight: .bold))
+                                                .foregroundStyle(PSThemePalette.darkBrandAccent)
+                                        }
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .frame(maxWidth: .infinity, minHeight: PSControlMetrics.minimumHitTarget)
+                                    .background(
+                                        selected
+                                            ? PSThemePalette.brand.opacity(0.32)
+                                            : PSThemePalette.color(hex: PSThemePaletteHex.filterTrackDark),
+                                        in: RoundedRectangle(cornerRadius: PSLayoutPolicy.rowRadius, style: .continuous)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(psLocalizedString("settings.video.deband"))
+                            .psFont(.caption, weight: .semibold)
+                            .foregroundStyle(PSThemePalette.darkTextSecondary)
+                        HStack(spacing: 8) {
+                            ForEach(PSVideoDebandMode.allCases) { mode in
+                                let selected = streamStore.deband == mode
+                                Button { streamStore.deband = mode } label: {
+                                    Text(psLocalizedString(mode.localizationKey))
+                                        .psFont(.caption, weight: .semibold)
+                                        .foregroundStyle(selected ? PSThemePalette.onBrand : PSThemePalette.darkTextPrimary)
+                                        .frame(maxWidth: .infinity, minHeight: PSControlMetrics.minimumHitTarget)
+                                        .background(selected ? PSThemePalette.brand : PSThemePalette.color(hex: PSThemePaletteHex.filterTrackDark), in: RoundedRectangle(cornerRadius: PSLayoutPolicy.rowRadius, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("stream-deband-\(mode.rawValue)")
+                                .accessibilityAddTraits(selected ? .isSelected : [])
+                            }
+                        }
                     }
                 }
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
         .padding(18)
         .frame(maxWidth: 320)
+        .frame(maxHeight: min(maxHeight, 480))
         .psSurface(radius: PSLayoutPolicy.heroRadius, prominent: true, forceDark: true)
     }
 

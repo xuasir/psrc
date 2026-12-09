@@ -227,7 +227,8 @@ impl ConnectionDescription {
         let c = Self {
             sid: number(v, "sid")?,
             peer_sid: number(v, "peerSid")?,
-            key: Zeroizing::new(base64_fixed(string(v, "skey")?, false)?),
+            // example 将空 skey 解码到 calloc 的全零缓冲；非空值继续校验 16 字节。
+            key: Zeroizing::new(base64_fixed(string(v, "skey")?, true)?),
             nat_type: number(v, "natType")?,
             candidates,
             route_mac,

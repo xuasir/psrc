@@ -122,9 +122,11 @@ struct AddHostView: View {
         }
     }
 
-    /// 极简三段细进度条 + 单行步骤眉标与标题（淘汰旧圆球连线与重复大标题）。
+    /// 步骤眉标在三段进度条上方，标题与操作位于下方。
     private var stepHeader: some View {
         VStack(alignment: .leading, spacing: 10) {
+            PSEyebrow(text: psLocalizedFormat("host.add.step", step, 3))
+
             HStack(spacing: 6) {
                 ForEach(1...3, id: \.self) { index in
                     Capsule(style: .continuous)
@@ -138,14 +140,11 @@ struct AddHostView: View {
             .accessibilityIdentifier("host-add-steps")
 
             HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    PSEyebrow(text: psLocalizedFormat("host.add.step", step, 3))
-                    Text(psLocalizedString(stepTitleKey))
-                        .psFont(.sectionTitle, weight: .semibold)
-                        .foregroundStyle(PSThemePalette.textPrimary)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(psLocalizedString(stepTitleKey))
+                    .psFont(.sectionTitle, weight: .semibold)
+                    .foregroundStyle(PSThemePalette.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                 if step == 2 {
                     Button(psLocalizedString("host.add.choose_again")) {

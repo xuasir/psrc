@@ -166,8 +166,12 @@ async fn full_remote(profile: app_core::RemotePlayProtocolProfile) {
         let control_thread = std::thread::spawn(move || {
             let (socket, source) = remote_host::punch(control, control_identity, true);
             control_sources.lock().unwrap().push(source);
-            let socket = remote_host::register_profile(socket, &control_server, profile);
-            let mut peer = remote_host::ControlPeer::start_profile(socket, nonce, profile);
+            // 恢复代同时遗漏注册与 nonce 的 FINISH，完整主线继续使用原控制端口。
+            let finish = generation == 0;
+            let socket =
+                remote_host::register_profile_with_finish(socket, &control_server, profile, finish);
+            let mut peer =
+                remote_host::ControlPeer::start_profile_with_finish(socket, nonce, profile, finish);
             assert_eq!(peer.udp.socket.peer_addr().unwrap(), source);
             peer.wait_switch();
             switch_tx.send(()).unwrap();

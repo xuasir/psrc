@@ -56,6 +56,7 @@
 		B20000010000000000000002 /* PSRCStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000002 /* PSRCStoreTests.swift */; };
 		B20000010000000000000003 /* PSNativeMediaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000003 /* PSNativeMediaTests.swift */; };
 		B20000010000000000000004 /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000004 /* Fixtures */; };
+		B20000010000000000000005 /* PSVideoProcessingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000005 /* PSVideoProcessingTests.swift */; };
 		D12500000000000000000001 /* PSControllerFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12500000000000000000002 /* PSControllerFeedback.swift */; };
 		B1000001000000000000001B /* VirtualGamepadPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000001B /* VirtualGamepadPainter.swift */; };
 		B1000001000000000000001C /* VirtualGamepadEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000001C /* VirtualGamepadEditor.swift */; };
@@ -125,6 +126,7 @@
 		F20000010000000000000002 /* PSRCStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSRCStoreTests.swift; sourceTree = "<group>"; };
 		F20000010000000000000003 /* PSNativeMediaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSNativeMediaTests.swift; sourceTree = "<group>"; };
 		F20000010000000000000004 /* Fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fixtures; sourceTree = "<group>"; };
+		F20000010000000000000005 /* PSVideoProcessingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSVideoProcessingTests.swift; sourceTree = "<group>"; };
 		F80000010000000000000001 /* PSRC.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PSRC.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F90000010000000000000001 /* PSRCTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PSRCTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F1000001000000000000001B /* VirtualGamepadPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualGamepadPainter.swift; sourceTree = "<group>"; };
@@ -352,6 +354,7 @@
 				F20000010000000000000002 /* PSRCStoreTests.swift */,
 				F20000010000000000000003 /* PSNativeMediaTests.swift */,
 				F20000010000000000000004 /* Fixtures */,
+				F20000010000000000000005 /* PSVideoProcessingTests.swift */,
 			);
 			path = PSRCTests;
 			sourceTree = "<group>";
@@ -533,6 +536,7 @@
 				B20000010000000000000001 /* UIDesignContractTests.swift in Sources */,
 				B20000010000000000000002 /* PSRCStoreTests.swift in Sources */,
 				B20000010000000000000003 /* PSNativeMediaTests.swift in Sources */,
+				B20000010000000000000005 /* PSVideoProcessingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

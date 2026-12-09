@@ -818,6 +818,42 @@ final class PSRCStoreTests: XCTestCase {
 
     // MARK: - 设置跨分组搜索目录与配置 JSON 导入导出
 
+    func testVideoDebandProfilesRoundTripAndLegacyDefaults() throws {
+        let suite = "PSRC.DebandSettings.\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = PSRCSettingsStore(defaults: defaults)
+        let cases: [(PSStreamTargetProfile, PSVideoDebandMode)] = [(.ps5, .light), (.ps4, .standard), (.local, .off)]
+        for (target, mode) in cases {
+            var video = store.videoConfig(for: target)
+            XCTAssertEqual(video.deband, .off)
+            video.deband = mode; video.sharpening = 0.45
+            store.updateVideoConfig(video, for: target)
+        }
+        let saved = PSRCSettingsStore(defaults: defaults)
+        for (target, mode) in cases { XCTAssertEqual(saved.videoConfig(for: target).deband, mode) }
+        let exported = store.exportSettingsJSON()
+        try saved.importSettingsJSON(exported)
+        for (target, mode) in cases { XCTAssertEqual(saved.videoConfig(for: target), store.videoConfig(for: target)); XCTAssertEqual(saved.videoConfig(for: target).deband, mode) }
+
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(exported.utf8)) as? [String: Any])
+        var profiles = try XCTUnwrap(legacy["profiles"] as? [[String: Any]])
+        for index in profiles.indices {
+            for key in ["ps5Video", "ps4Video", "localVideo"] {
+                var video = try XCTUnwrap(profiles[index][key] as? [String: Any])
+                video.removeValue(forKey: "deband"); profiles[index][key] = video
+            }
+        }
+        legacy["profiles"] = profiles
+        try saved.importSettingsJSON(String(decoding: JSONSerialization.data(withJSONObject: legacy), as: UTF8.self))
+        for (target, _) in cases {
+            var expected = store.videoConfig(for: target); expected.deband = .off
+            XCTAssertEqual(saved.videoConfig(for: target), expected)
+        }
+        for query in ["去色带", "deband"] {
+            XCTAssertTrue(SettingsSearchCatalog.search(query).contains { $0.id == "video-deband" && $0.route == .video })
+        }
+    }
+
     func testAudioSoftwareSettingsRoundTripAndGainValidation() throws {
         var audio = PSAudioNetworkSettings()
         audio.avMode = .audioOnly; audio.audioBufferMs = 40

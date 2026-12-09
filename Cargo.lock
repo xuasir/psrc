@@ -3836,6 +3836,7 @@ dependencies = [
  "app-psn",
  "app-session",
  "base64 0.22.1",
+ "log",
  "psengine-crypto",
  "psengine-ctrl",
  "psengine-discovery",

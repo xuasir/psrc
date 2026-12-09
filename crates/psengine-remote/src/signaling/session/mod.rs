@@ -169,8 +169,15 @@ impl PsnSession {
         })
     }
     async fn wait_created(&mut self, deadline: Instant, token: &CancellationToken) -> Result<()> {
+        log::info!("PSN连接阶段：stage=wait_created");
         while !self.created || !self.client_joined {
-            self.receive(deadline, token).await?;
+            self.receive(deadline, token).await.inspect_err(|error| {
+                log::warn!(
+                    "PSN创建通知失败：created={} client_joined={} cause={error}",
+                    self.created,
+                    self.client_joined
+                );
+            })?;
         }
         Ok(())
     }
@@ -180,6 +187,10 @@ impl PsnSession {
         }
         let deadline = deadline.min(Instant::now() + self.config.stage_timeout);
         self.phase = SignalPhase::Starting;
+        log::info!(
+            "PSN连接阶段：stage=start_console platform={:?}",
+            self.platform
+        );
         let result = async {
             self.client
                 .start(
@@ -200,6 +211,12 @@ impl PsnSession {
         }
         .await;
         if result.is_err() {
+            log::warn!(
+                "PSN主机启动失败：console_joined={} registration_data={} cause={}",
+                self.console_joined,
+                self.custom.is_some(),
+                result.as_ref().unwrap_err()
+            );
             let _ = self.close().await;
         }
         result

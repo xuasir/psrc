@@ -35,6 +35,7 @@ impl Push {
         token: &CancellationToken,
     ) -> Result<Self> {
         config.validate()?;
+        log::info!("PSN连接阶段：stage=push_address");
         let url = client.push_address(deadline, token).await?;
         let mut socket = None;
         for refresh in [false, true] {
@@ -72,7 +73,11 @@ impl Push {
                 .max_frame_size(Some(65536))
                 .write_buffer_size(0)
                 .max_write_buffer_size(65536);
-            let result = client.open_push(request, websocket, deadline, token).await;
+            log::info!("PSN连接阶段：stage=push_handshake refresh={refresh}");
+            let result = client
+                .open_push(request, websocket, deadline, token)
+                .await
+                .inspect_err(|error| log::warn!("PSN推送握手失败：cause={error}"));
             match result {
                 Err(RemoteError::Service(401)) if !refresh => continue,
                 Err(RemoteError::Service(401)) => return Err(RemoteError::Authorization),

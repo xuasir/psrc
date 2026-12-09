@@ -240,7 +240,7 @@ pub fn shutdown() -> io::Result<()> {
 
 pub fn install_logger() {
     let _ = env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or("warn,psrc_lib=info"),
+        env_logger::Env::default().default_filter_or("warn,psrc_lib=info,psengine_remote=info"),
     )
     .format(|buffer, entry| {
         use std::io::Write;

@@ -68,7 +68,8 @@ impl PsnClient {
                 deadline,
                 token,
             )
-            .await?;
+            .await
+            .inspect_err(|error| log::warn!("PSN请求失败：operation={operation} cause={error}"))?;
             let status = response.status().as_u16();
             if !(200..300).contains(&status) && !(method == Method::DELETE && status == 404) {
                 self.record_response_failure(operation, &mut response, deadline, token)

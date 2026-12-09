@@ -12,6 +12,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 use zeroize::Zeroize;
+mod logging;
 mod remote;
 mod session;
 pub use session::{
@@ -252,6 +253,7 @@ fn reg_error(error: psengine_registry::RegistrationProtocolError) -> String {
 #[no_mangle]
 pub unsafe extern "C" fn psrc_mobile_call(input: *const c_char) -> *mut c_char {
     let result = std::panic::catch_unwind(|| {
+        logging::init();
         if input.is_null() {
             return json!({"error":"invalid_input"});
         }

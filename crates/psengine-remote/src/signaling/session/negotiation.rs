@@ -77,6 +77,7 @@ impl PsnSession {
         }
         local.validate()?;
         let deadline = deadline.min(Instant::now() + self.config.stage_timeout);
+        log::info!("PSN连接阶段：port={port:?} stage=wait_offer");
         let result = async {
             let remote = loop {
                 let offer = self.message(Action::Offer, None, deadline, token).await?;
@@ -99,6 +100,10 @@ impl PsnSession {
                 platform: "REMOTE_PLAY".into(),
             });
             let request = self.next_request()?;
+            log::info!(
+                "PSN连接阶段：port={port:?} stage=offer_result candidates={}",
+                remote.candidates.len()
+            );
             self.phase = match port {
                 RemotePort::Control => SignalPhase::ControlNegotiating,
                 RemotePort::Data => SignalPhase::DataNegotiating,
@@ -205,6 +210,7 @@ impl PsnSession {
             hashed_id: Zeroizing::new([0; 20]),
         };
         let deadline = deadline.min(Instant::now() + self.config.stage_timeout);
+        log::info!("PSN连接阶段：port={port:?} stage=accept");
         let result = async {
             let request = self.next_request()?;
             self.send(

@@ -5,6 +5,59 @@ import XCTest
 @testable import PSRC
 
 final class UIDesignContractTests: XCTestCase {
+    @MainActor
+    func testVideoDebandSettingsAndPicturePanelRender() async throws {
+        let suite = "PSRC.DebandDesign.\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite); PSLocalizationRuntime.shared.setLanguageCode(nil) }
+        let settings = PSRCSettingsStore(defaults: defaults), controllers = PSRCControllerStore(defaults: defaults)
+        let stream = PSRCStreamStore(bridge: LocalPreviewPSRCBridge(simulatedLatencyMs: 0))
+        stream.showsPicturePanel = true; stream.showsControlsOverlay = false; stream.deband = .light
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let cases: [(String, CGSize, UIUserInterfaceStyle, DynamicTypeSize, String)] = [
+            ("compact", .init(width: 320, height: 640), .light, .accessibility3, "zh-Hans"),
+            ("landscape", .init(width: 852, height: 393), .dark, .large, "zh-Hans"),
+            ("ipad", .init(width: 1024, height: 768), .dark, .large, "en")
+        ]
+        func scrollViews(_ view: UIView) -> [UIScrollView] {
+            (view as? UIScrollView).map { [$0] } ?? view.subviews.flatMap { scrollViews($0) }
+        }
+        for (name, size, style, typeSize, language) in cases {
+            PSLocalizationRuntime.shared.setLanguageCode(language)
+            for panel in [false, true] {
+                let view = Group {
+                    if panel {
+                        PSStreamingControlsOverlay(streamStore: stream, settingsStore: settings, controllerStore: controllers)
+                            .background(PSThemePalette.darkCanvas)
+                    } else {
+                        SettingsVideoDetailView(settingsStore: settings).psThemeCanvas()
+                    }
+                }
+                .dynamicTypeSize(typeSize)
+                .environment(\.locale, Locale(identifier: language))
+                .environment(\.colorScheme, style == .dark ? .dark : .light)
+                let controller = UIHostingController(rootView: view)
+                let window = UIWindow(windowScene: scene)
+                window.frame = CGRect(origin: .zero, size: size); window.overrideUserInterfaceStyle = style
+                window.rootViewController = controller; window.makeKeyAndVisible()
+                defer { window.isHidden = true }
+                controller.view.frame = window.bounds; controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+                try await Task.sleep(for: .milliseconds(120))
+                let scroll = try XCTUnwrap(scrollViews(controller.view).first)
+                let bottom = max(-scroll.adjustedContentInset.top, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
+                scroll.setContentOffset(.init(x: 0, y: bottom), animated: false)
+                controller.view.layoutIfNeeded()
+                var rendered = false
+                let image = UIGraphicsImageRenderer(size: size).image { _ in rendered = controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true) }
+                XCTAssertTrue(rendered)
+                if panel {
+                    let frame = scroll.convert(scroll.bounds, to: controller.view)
+                    XCTAssertTrue(controller.view.bounds.insetBy(dx: -1, dy: -1).contains(frame), "画质滚动区完整位于可见区域")
+                }
+                let attachment = XCTAttachment(image: image); attachment.name = "deband-\(panel ? "panel" : "settings")-\(name)"; attachment.lifetime = .keepAlways; add(attachment)
+            }
+        }
+    }
+
     func testCustomVirtualLayoutsClampAndRestoreAcrossOrientations() throws {
         for size in [CGSize(width: 320, height: 640), CGSize(width: 393, height: 852), CGSize(width: 852, height: 393), CGSize(width: 1194, height: 834)] {
             let insets = UIEdgeInsets(top: 24, left: size.width > size.height ? 44 : 0, bottom: 34, right: 0)

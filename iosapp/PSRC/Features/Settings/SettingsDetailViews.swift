@@ -369,6 +369,14 @@ struct SettingsVideoDetailView: View {
                     ) { renderPresetLabel($0) }
                     .psSettingsHint(psLocalizedString("settings.video.metalfx_hint"))
 
+                    PSSettingsPicker(
+                        title: psLocalizedString("settings.video.deband"),
+                        systemImage: "circle.lefthalf.filled",
+                        options: PSVideoDebandMode.allCases,
+                        selection: configBinding.deband
+                    ) { psLocalizedString($0.localizationKey) }
+                    .psSettingsHint(psLocalizedString("settings.video.deband_hint"))
+
                     PSSettingsToggle(
                         title: psLocalizedString("settings.video.display_p3"),
                         subtitle: psLocalizedString("settings.video.display_p3_hint"),

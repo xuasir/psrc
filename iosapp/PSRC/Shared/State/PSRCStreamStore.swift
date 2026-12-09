@@ -16,6 +16,7 @@ final class PSRCStreamStore {
     var isMicMuted = true
     var aspectMode: PSVideoAspectMode = .fit { didSet { updateRenderer() } }
     var renderPreset: PSMetalRenderPreset = .balanced { didSet { updateRenderer() } }
+    var deband: PSVideoDebandMode = .off { didSet { updateRenderer() } }
     var touchOverlayMode: PSTouchOverlayMode = .hidden { didSet { virtualController?.resetVirtualInput(); updateControllerGate() } }
     var showsControlsOverlay = true { didSet { updateControllerGate() } }
     var showsDiagnosticsRail = false { didSet { updateControllerGate() } }
@@ -139,7 +140,7 @@ final class PSRCStreamStore {
         self.accountStore = accountStore; activeHost = host
         selectedConnectionRoute = connectionRoute; terminalNativeFailure = false; mediaStartupAt = nil; lastNativePhase = nil
         selectedVideo = bridge.usesNativeStreaming ? PSNativeSessionConfiguration.effectiveVideo(videoConfig, host: host) : videoConfig
-        audioSettings = audioConfig; aspectMode = selectedVideo.aspectMode; renderPreset = selectedVideo.renderPreset
+        audioSettings = audioConfig; aspectMode = selectedVideo.aspectMode; renderPreset = selectedVideo.renderPreset; deband = selectedVideo.deband
         touchOverlayMode = preferredTouchMode
         isMicMuted = true; microphoneErrorKey = nil; showsControlsOverlay = false; showsPicturePanel = false; showsDiagnosticsRail = false
         showsDisconnectConfirmation = false; loginPinErrorKey = nil; displayProhibited = false; networkWarning = false
@@ -398,13 +399,13 @@ final class PSRCStreamStore {
                 }
             }
         } else {
-            var video = selectedVideo; video.aspectMode = aspectMode; video.renderPreset = renderPreset
+            var video = selectedVideo; video.aspectMode = aspectMode; video.renderPreset = renderPreset; video.deband = deband
             await startSession(for: host, videoConfig: video, audioConfig: audioSettings, preferredTouchMode: touchOverlayMode, accountStore: accountStore, connectionRoute: selectedConnectionRoute)
         }
     }
     func updateDisplayHeadroom(_ value: Float) { headroom = max(1, value); updateRenderer() }
     private func updateRenderer() {
-        var video = selectedVideo; video.aspectMode = aspectMode; video.renderPreset = renderPreset
+        var video = selectedVideo; video.aspectMode = aspectMode; video.renderPreset = renderPreset; video.deband = deband
         runtime?.updateVideo(video, headroom: headroom)
     }
     func sceneChanged(active: Bool, policy: PSSuspendAction) async {

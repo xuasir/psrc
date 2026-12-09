@@ -1,5 +1,8 @@
 import AVFoundation
 import CoreVideo
+#if canImport(MetalFX)
+import MetalFX
+#endif
 import QuartzCore
 @preconcurrency import XCTest
 @testable import PSRC
@@ -190,13 +193,19 @@ final class PSNativeMediaTests: XCTestCase {
         try await samplePlayback(name: "hdr", ext: "hevc", codec: "hevcHdr", tenBit: true, preset: .metalFX)
     }
 
-    private func samplePlayback(name: String, ext: String, codec: String, tenBit: Bool, preset: PSMetalRenderPreset = .balanced) async throws {
+    func testDebandH264AndMetalFXMain10HDRPresentation() async throws {
+        try await samplePlayback(name: "h264", ext: "h264", codec: "h264", tenBit: false, deband: .light)
+        try await samplePlayback(name: "hdr", ext: "hevc", codec: "hevcHdr", tenBit: true, preset: .metalFX, deband: .standard)
+    }
+
+    private func samplePlayback(name: String, ext: String, codec: String, tenBit: Bool, preset: PSMetalRenderPreset = .balanced, deband: PSVideoDebandMode = .off) async throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext, subdirectory: "Fixtures"))
         let data = try Data(contentsOf: url)
         let decoded = expectation(description: "VideoToolbox 输出 IOSurface")
         let presented = expectation(description: "Metal drawable 实际呈现")
         let statistics = PSMediaStatistics()
         let renderer = try PSMetalRenderer(statistics: statistics, failure: { _, error in XCTFail("Metal: \(error)") }, presented: { _ in presented.fulfill() })
+        renderer.configure(.init(preset: preset, headroom: tenBit ? 2 : 1, deband: deband))
         let view = PSMetalView(renderer: renderer, headroomChanged: { _ in })
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -204,7 +213,8 @@ final class PSNativeMediaTests: XCTestCase {
         let controller = UIViewController(); controller.view = view
         window.rootViewController = controller; window.isHidden = false
         view.frame = window.bounds; view.layoutIfNeeded()
-        renderer.configure(.init(preset: preset))
+        // 测试窗口先完成一次布局与空画面提交，再注入独立帧。
+        try await Task.sleep(for: .milliseconds(50))
         let decoder = PSVideoDecoder(statistics: statistics, output: { frame in
             XCTAssertNotNil(CVPixelBufferGetIOSurface(frame.pixelBuffer))
             XCTAssertEqual(CVPixelBufferGetWidth(frame.pixelBuffer), 128)
@@ -218,7 +228,13 @@ final class PSNativeMediaTests: XCTestCase {
         await fulfillment(of: [decoded, presented], timeout: 3)
         XCTAssertEqual(statistics.snapshot().cpuPixelCopies, 0)
         XCTAssertEqual(statistics.snapshot().decoded, 1)
-        XCTAssertEqual(statistics.snapshot().presented, 1)
+        XCTAssertEqual(statistics.snapshot().presented, 1, String(describing: statistics.snapshot()))
+        var usesScaler = false
+#if canImport(MetalFX)
+        usesScaler = preset == .metalFX && MTLFXSpatialScalerDescriptor.supportsDevice(renderer.device)
+#endif
+        let passes: UInt64 = (usesScaler ? 3 : 1) + (deband == .off ? 0 : 1)
+        XCTAssertEqual(statistics.snapshot().gpuPasses, passes)
     }
 }
 

@@ -16,6 +16,7 @@ final class PSMetalRenderer: @unchecked Sendable {
         var sharpening: Double = 0.3
         var toneMapping: PSHDRToneMappingMode = .automatic
         var headroom: Float = 1
+        var deband: PSVideoDebandMode = .off
     }
     /// 主线程配置表面后，将同一份参数快照交给渲染队列。
     private struct DrawState: @unchecked Sendable {
@@ -30,8 +31,8 @@ final class PSMetalRenderer: @unchecked Sendable {
         let frame: PSDecodedVideoFrame
         let y: CVMetalTexture
         let uv: CVMetalTexture
-        let luma: any MTLTexture
-        let chroma: any MTLTexture
+        var luma: any MTLTexture
+        var chroma: any MTLTexture
         var processingTextures: [any MTLTexture] = []
         init(frame: PSDecodedVideoFrame, y: CVMetalTexture, uv: CVMetalTexture, luma: any MTLTexture, chroma: any MTLTexture) {
             self.frame = frame; self.y = y; self.uv = uv; self.luma = luma; self.chroma = chroma
@@ -48,7 +49,14 @@ final class PSMetalRenderer: @unchecked Sendable {
     }
 #endif
     let device: any MTLDevice
+    private struct Debanding {
+        let size: SIMD4<Int>
+        let luma: any MTLTexture
+        let chroma: any MTLTexture
+    }
+    private var debanding: Debanding?
     private let commands: any MTLCommandQueue
+    private let debandPipeline: any MTLComputePipelineState
     private let videoPipeline: any MTLRenderPipelineState
     private let texturePipeline: any MTLRenderPipelineState
     private let linearSampler: any MTLSamplerState
@@ -87,8 +95,9 @@ final class PSMetalRenderer: @unchecked Sendable {
             library = try libraryData.withUnsafeBytes { try device.makeLibrary(data: DispatchData(bytes: $0)) }
         } else { library = device.makeDefaultLibrary() }
         guard let library,
-              let vertex = library.makeFunction(name: "psVideoVertex"), let videoFragment = library.makeFunction(name: "psVideoFragment"), let textureFragment = library.makeFunction(name: "psVideoTextureFragment") else { throw PSMediaError.metalUnavailable }
+              let vertex = library.makeFunction(name: "psVideoVertex"), let videoFragment = library.makeFunction(name: "psVideoFragment"), let textureFragment = library.makeFunction(name: "psVideoTextureFragment"), let debandFunction = library.makeFunction(name: "psVideoDeband") else { throw PSMediaError.metalUnavailable }
         self.device = device; self.commands = commands; self.statistics = statistics; self.failure = failure; self.presented = presented
+        debandPipeline = try device.makeComputePipelineState(function: debandFunction)
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = vertex; descriptor.fragmentFunction = videoFragment; descriptor.colorAttachments[0].pixelFormat = .rgba16Float
         videoPipeline = try device.makeRenderPipelineState(descriptor: descriptor)
@@ -145,7 +154,7 @@ final class PSMetalRenderer: @unchecked Sendable {
         lock.withLock { self.generation = generation; candidate = nil; retainedFrame = nil; newestSequence = 0; needsRedraw = true; renderEpoch &+= 1 }
         queue.async { [weak self] in
             guard let self else { return }
-            self.clearScaling()
+            self.clearProcessing()
             CVMetalTextureCacheFlush(self.cache, 0)
         }
         requestDraw()
@@ -166,7 +175,7 @@ final class PSMetalRenderer: @unchecked Sendable {
     func setCadenceSource(_ source: String) { statistics.update { $0.cadenceSource = source } }
     func detach() {
         lock.withLock { layer = nil; candidate = nil; retainedFrame = nil; stopped = true; renderEpoch &+= 1 }
-        queue.async { [weak self] in self?.clearScaling() }
+        queue.async { [weak self] in self?.clearProcessing() }
     }
     func requestDraw(force: Bool = false) {
         let schedule = lock.withLock {
@@ -217,20 +226,27 @@ final class PSMetalRenderer: @unchecked Sendable {
             var passes: UInt64 = 1
             if let frame {
                 resource = try importFrame(frame)
-                var uniforms = PSVideoColor.uniforms(frame: frame, displayP3: settings.displayP3, headroom: settings.toneMapping == .sdr ? 1 : settings.headroom, sharpening: settings.sharpening, quality: settings.preset == .highQuality)
+                var uniforms = PSVideoColor.uniforms(frame: frame, displayP3: settings.displayP3, headroom: settings.toneMapping == .sdr ? 1 : settings.headroom, sharpening: settings.sharpening, quality: settings.preset == .highQuality, deband: settings.deband)
+                if settings.deband != .off {
+                    try encodeDeband(command, resources: resource!, uniforms: uniforms)
+                    passes += 1
+                }
                 let source = SIMD2(CVPixelBufferGetWidth(frame.pixelBuffer), CVPixelBufferGetHeight(frame.pixelBuffer))
                 let target = SIMD2(drawable.texture.width, drawable.texture.height)
                 var usedScaler = false
 #if canImport(MetalFX)
                 if settings.preset == .metalFX, MTLFXSpatialScalerDescriptor.supportsDevice(device), let scaled = try scaling(source: source, target: target, hdr: frame.codec == "hevcHdr") {
-                    try encodeVideo(command, output: scaled.input, resources: resource!, uniforms: uniforms, sampler: linearSampler)
+                    // 超分输入保留平滑后的颜色；锐化与抖动只在最终显示分辨率执行。
+                    var inputUniforms = uniforms
+                    inputUniforms.processing.z = 0; inputUniforms.deband.z = 0
+                    try encodeVideo(command, output: scaled.input, resources: resource!, uniforms: inputUniforms, sampler: linearSampler)
                     scaled.scaler.colorTexture = scaled.input; scaled.scaler.outputTexture = scaled.output
                     scaled.scaler.inputContentWidth = source.x; scaled.scaler.inputContentHeight = source.y
                     scaled.scaler.encode(commandBuffer: command)
                     uniforms.geometry = geometry(source: source, target: target, mode: settings.aspect)
                     try encodeTexture(command, output: drawable.texture, input: scaled.output, uniforms: uniforms)
-                    resource?.processingTextures = [scaled.input, scaled.output]
-                    passes = 3
+                    resource?.processingTextures += [scaled.input, scaled.output]
+                    passes += 2
                     usedScaler = true
                 }
 #endif
@@ -307,10 +323,37 @@ final class PSMetalRenderer: @unchecked Sendable {
         guard first == kCVReturnSuccess, second == kCVReturnSuccess, let y, let uv, let luma = CVMetalTextureGetTexture(y), let chroma = CVMetalTextureGetTexture(uv) else { throw PSMediaError.metalUnavailable }
         return Resources(frame: frame, y: y, uv: uv, luma: luma, chroma: chroma)
     }
-    private func clearScaling() {
+    private func clearProcessing() {
+        debanding = nil
 #if canImport(MetalFX)
         scaling = nil
 #endif
+    }
+    private func encodeDeband(_ command: any MTLCommandBuffer, resources: Resources, uniforms: PSVideoUniforms) throws {
+        let size = SIMD4(resources.luma.width, resources.luma.height, resources.chroma.width, resources.chroma.height)
+        if debanding?.size != size {
+            func texture(_ format: MTLPixelFormat, _ width: Int, _ height: Int) throws -> any MTLTexture {
+                let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: width, height: height, mipmapped: false)
+                descriptor.usage = [.shaderRead, .shaderWrite]; descriptor.storageMode = .private
+                guard let result = device.makeTexture(descriptor: descriptor) else { throw PSMediaError.metalUnavailable }
+                return result
+            }
+            debanding = try Debanding(size: size, luma: texture(.r16Float, size.x, size.y), chroma: texture(.rg16Float, size.z, size.w))
+        }
+        guard let target = debanding, let encoder = command.makeComputeCommandEncoder() else { throw PSMediaError.metalUnavailable }
+        encoder.setComputePipelineState(debandPipeline)
+        for (input, output, range) in [(resources.luma, target.luma, uniforms.range.y), (resources.chroma, target.chroma, uniforms.range.w)] {
+            let scale = Float(input.width) / Float(size.x)
+            var parameters = SIMD4(uniforms.deband.x * range, max(1, uniforms.deband.y * scale), 0, 0)
+            encoder.setBytes(&parameters, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+            encoder.setTexture(input, index: 0); encoder.setTexture(output, index: 1)
+            let width = debandPipeline.threadExecutionWidth
+            let height = min(8, debandPipeline.maxTotalThreadsPerThreadgroup / width)
+            encoder.dispatchThreads(MTLSize(width: output.width, height: output.height, depth: 1), threadsPerThreadgroup: MTLSize(width: width, height: height, depth: 1))
+        }
+        encoder.endEncoding()
+        resources.luma = target.luma; resources.chroma = target.chroma
+        resources.processingTextures += [target.luma, target.chroma]
     }
 #if canImport(MetalFX)
     private func scaling(source: SIMD2<Int>, target: SIMD2<Int>, hdr: Bool) throws -> Scaling? {
@@ -348,6 +391,7 @@ final class PSMetalRenderer: @unchecked Sendable {
         guard let encoder = command.makeRenderCommandEncoder(descriptor: renderPass(output)) else { throw PSMediaError.metalUnavailable }
         var uniforms = uniforms
         encoder.setRenderPipelineState(texturePipeline); encoder.setVertexBytes(&uniforms, length: MemoryLayout<PSVideoUniforms>.stride, index: 0)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<PSVideoUniforms>.stride, index: 0)
         encoder.setFragmentTexture(input, index: 0); encoder.setFragmentSamplerState(linearSampler, index: 0)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4); encoder.endEncoding()
     }
