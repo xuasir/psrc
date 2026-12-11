@@ -42,18 +42,40 @@ pub(super) enum TransportConfig {
     Remote {
         factory: Arc<dyn RemoteControlSocketFactory>,
         config: psengine_remote::rudp::Config,
+        seed: Option<psengine_remote::rudp::HandshakeSeed>,
     },
 }
 impl TransportConfig {
-    pub fn prepared(socket: UdpSocket, config: psengine_remote::rudp::Config) -> Self {
+    pub fn prepared(
+        socket: UdpSocket,
+        config: psengine_remote::rudp::Config,
+        seed: Option<psengine_remote::rudp::HandshakeSeed>,
+    ) -> Self {
         Self::Remote {
             factory: Arc::new(PreparedSocket(Mutex::new(Some(socket)))),
             config,
+            seed,
         }
     }
 }
 
 impl super::LanControlSessionEngine {
+    pub(super) fn prepare_remote_socket(
+        &mut self,
+        socket: UdpSocket,
+        config: psengine_remote::rudp::Config,
+        seed: Option<psengine_remote::rudp::HandshakeSeed>,
+    ) -> Result<(), ControlProtocolError> {
+        if self.active.is_some() {
+            return Err(ControlProtocolError::InvalidPhase(
+                "停止控制连接后可安装远程端口".into(),
+            ));
+        }
+        config.validate().map_err(io::remote_error)?;
+        socket.peer_addr().map_err(io::network)?;
+        self.transport = TransportConfig::prepared(socket, config, seed);
+        Ok(())
+    }
     pub fn with_remote_socket(
         socket: std::net::UdpSocket,
         network: ControlNetworkConfig,
@@ -63,7 +85,7 @@ impl super::LanControlSessionEngine {
         rudp.validate().map_err(io::remote_error)?;
         socket.peer_addr().map_err(io::network)?;
         let mut engine = Self::with_config(network);
-        engine.transport = TransportConfig::prepared(socket, rudp);
+        engine.transport = TransportConfig::prepared(socket, rudp, None);
         Ok(engine)
     }
     pub fn with_remote_factory(
@@ -77,11 +99,12 @@ impl super::LanControlSessionEngine {
         engine.transport = TransportConfig::Remote {
             factory,
             config: rudp,
+            seed: None,
         };
         Ok(engine)
     }
     pub fn request_remote_switch(&mut self) -> Result<(), ControlProtocolError> {
-        if self.remote_switch_pending
+        if self.remote_switch_requested
             || self.phase != Phase::Ready
             || !matches!(self.transport, TransportConfig::Remote { .. })
         {
@@ -95,7 +118,7 @@ impl super::LanControlSessionEngine {
             .commands
             .try_send(WorkerCommand::RemoteSwitch)
             .map_err(|_| ControlProtocolError::Unavailable)?;
-        self.remote_switch_pending = true;
+        self.remote_switch_requested = true;
         Ok(())
     }
 }

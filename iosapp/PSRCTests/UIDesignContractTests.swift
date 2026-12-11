@@ -6,12 +6,94 @@ import XCTest
 
 final class UIDesignContractTests: XCTestCase {
     @MainActor
+    func testStreamingControlCenterAndLoadingRenderAtAdaptiveSizes() async throws {
+        let suite = "PSRC.StreamingRender.\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = PSRCSettingsStore(defaults: defaults), controllers = PSRCControllerStore(defaults: defaults)
+        let stream = PSRCStreamStore(bridge: LocalPreviewPSRCBridge(simulatedLatencyMs: 0))
+        let actions = PSStreamingControlCenterLayout.rows(allowsController: true, maximumColumns: 6)
+        XCTAssertEqual(actions.map(\.count), [6, 5, 3])
+        XCTAssertEqual(actions.last, [.exit, .sleep, .resume])
+        XCTAssertEqual(Set(PSStreamingControlCenterLayout.rows(allowsController: true, maximumColumns: 2).flatMap { $0 }), Set(actions.flatMap { $0 }))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let cases: [(String, CGSize, DynamicTypeSize)] = [
+            ("portrait", .init(width: 393, height: 852), .large),
+            ("landscape", .init(width: 852, height: 393), .large),
+            ("ipad", .init(width: 1194, height: 834), .large),
+            ("accessibility", .init(width: 320, height: 568), .accessibility3),
+            ("loading", .init(width: 393, height: 852), .large),
+            ("loading-landscape", .init(width: 852, height: 393), .large),
+            ("picture", .init(width: 852, height: 393), .large),
+            ("diagnostics", .init(width: 393, height: 852), .large),
+            ("metrics", .init(width: 320, height: 568), .large),
+            ("layouts", .init(width: 393, height: 852), .large),
+            ("logs", .init(width: 852, height: 393), .large),
+            ("pin", .init(width: 393, height: 852), .large),
+            ("keyboard", .init(width: 852, height: 393), .large)
+        ]
+        for (name, size, typeSize) in cases {
+            stream.keyboardText = nil
+            stream.state = name.hasPrefix("loading") ? .connecting(hostName: "PlayStation 5") : .streaming(hostName: "PlayStation 5")
+            stream.controlsSurface = .controlCenter
+            switch name {
+            case "picture": stream.controlsSurface = .picture
+            case "diagnostics", "metrics":
+                let host = PSConsoleHost.candidate(name: "Fixture", address: "127.0.0.1", model: .ps5)
+                var audio = settings.activeProfile.audioNetwork
+                audio.showStatsOverlayByDefault = name == "metrics"
+                settings.updateAudioNetwork(audio)
+                await stream.startSession(for: host, videoConfig: .defaults(for: .ps5), audioConfig: audio, preferredTouchMode: .hidden)
+                stream.controlsSurface = name == "metrics" ? .hidden : .diagnostics
+            case "layouts": stream.controlsSurface = .touchLayouts
+            case "logs": stream.controlsSurface = .logs
+            case "pin": stream.state = .loginPinRequired(hostName: "PlayStation 5")
+            case "keyboard": stream.keyboardText = "PlayStation"
+            default: break
+            }
+            let root = StreamingSessionView(streamStore: stream, settingsStore: settings, controllerStore: controllers)
+                .dynamicTypeSize(typeSize).environment(\.colorScheme, .dark)
+            let controller = UIHostingController(rootView: root)
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(origin: .zero, size: size); window.overrideUserInterfaceStyle = .dark
+            window.rootViewController = controller; window.makeKeyAndVisible()
+            controller.view.frame = window.bounds; controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(140))
+            var rendered = false
+            let image = UIGraphicsImageRenderer(size: size).image { _ in
+                rendered = controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
+            }
+            XCTAssertTrue(rendered)
+            let attachment = XCTAttachment(image: image); attachment.name = "streaming-\(name)"; attachment.lifetime = .keepAlways; add(attachment)
+            if name == "accessibility" {
+                func scrollViews(_ view: UIView) -> [UIScrollView] {
+                    (view as? UIScrollView).map { [$0] } ?? view.subviews.flatMap { scrollViews($0) }
+                }
+                let scroll = try XCTUnwrap(scrollViews(controller.view).first { $0.contentSize.height > $0.bounds.height + 1 })
+                let bottom = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+                scroll.setContentOffset(.init(x: 0, y: bottom), animated: false)
+                controller.view.layoutIfNeeded()
+                XCTAssertEqual(scroll.contentOffset.y, bottom, accuracy: 1)
+                let bottomImage = UIGraphicsImageRenderer(size: size).image { _ in
+                    controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
+                }
+                let bottomAttachment = XCTAttachment(image: bottomImage)
+                bottomAttachment.name = "streaming-accessibility-bottom"; bottomAttachment.lifetime = .keepAlways; add(bottomAttachment)
+            }
+            window.isHidden = true
+        }
+    }
+
+    @MainActor
     func testVideoDebandSettingsAndPicturePanelRender() async throws {
         let suite = "PSRC.DebandDesign.\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite); PSLocalizationRuntime.shared.setLanguageCode(nil) }
         let settings = PSRCSettingsStore(defaults: defaults), controllers = PSRCControllerStore(defaults: defaults)
         let stream = PSRCStreamStore(bridge: LocalPreviewPSRCBridge(simulatedLatencyMs: 0))
         stream.showsPicturePanel = true; stream.showsControlsOverlay = false; stream.deband = .light
+        stream.frameGenerationEnabled = true
+        var video = settings.videoConfig(for: .ps5)
+        video.frameGenerationEnabled = true
+        settings.updateVideoConfig(video, for: .ps5)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let cases: [(String, CGSize, UIUserInterfaceStyle, DynamicTypeSize, String)] = [
             ("compact", .init(width: 320, height: 640), .light, .accessibility3, "zh-Hans"),
@@ -124,7 +206,7 @@ final class UIDesignContractTests: XCTestCase {
             }
             let viewport = try XCTUnwrap(findViewport(controller.view))
             let surface = try XCTUnwrap(viewport.subviews.compactMap { $0 as? PSVirtualGamepadSurfaceView }.first)
-            XCTAssertEqual(surface.controls.count, 17)
+            XCTAssertEqual(surface.controls.count, style == .fusion ? 15 : 17)
             XCTAssertEqual(surface.controls.filter { $0.inputRegion != nil }.count, style == .fusion ? 2 : 0)
             let visible = surface.convert(surface.bounds, to: viewport)
             XCTAssertTrue(viewport.bounds.insetBy(dx: -1, dy: -1).contains(visible), "编辑画布应完整显示：\(visible) / \(viewport.bounds)")
@@ -159,6 +241,65 @@ final class UIDesignContractTests: XCTestCase {
         XCTAssertEqual(PSVirtualGamepadGeometry.stick(location: CGPoint(x: 66, y: 66), frame: dpad), .zero)
     }
 
+    @MainActor
+    func testFusionCirclesFollowEachFingerAndShowStickPressAtRegionCenter() throws {
+        let surface = PSVirtualGamepadSurfaceView()
+        surface.frame = CGRect(x: 0, y: 0, width: 852, height: 393)
+        surface.mode = .fullGamepad
+        surface.style = .fusion
+        surface.hapticsEnabled = false
+        surface.setNeedsLayout()
+        surface.layoutIfNeeded()
+
+        let centers = try [true, false].map { left in
+            let region = try XCTUnwrap(surface.controls.first { $0.kind == .stick(left: left) }?.inputRegion)
+            return CGPoint(x: region.midX, y: region.midY)
+        }
+        let starts = centers.map { CGPoint(x: $0.x, y: $0.y - 104) }
+        let ends = centers.map { CGPoint(x: $0.x, y: $0.y - 50) }
+        let fingers = [NSObject(), NSObject()]
+        let pixel = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                            space: CGColorSpaceCreateDeviceRGB(),
+                                            bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue))
+        let rgba = try XCTUnwrap(pixel.data).assumingMemoryBound(to: UInt8.self)
+        func alpha(at point: CGPoint) -> UInt8 {
+            pixel.clear(CGRect(x: 0, y: 0, width: 1, height: 1))
+            pixel.saveGState()
+            pixel.translateBy(x: -point.x, y: -point.y)
+            UIGraphicsPushContext(pixel)
+            surface.draw(surface.bounds)
+            UIGraphicsPopContext()
+            pixel.restoreGState()
+            return rgba[3]
+        }
+        let idle = centers.map { alpha(at: $0) }
+        for active in centers.indices {
+            let key = ObjectIdentifier(fingers[active])
+            surface.beginPointer(key, at: starts[active], timestamp: 1)
+            surface.endPointer(key, timestamp: 1.05)
+            for side in centers.indices {
+                let finger = ObjectIdentifier(fingers[side])
+                surface.beginPointer(finger, at: starts[side], timestamp: 1.15)
+                surface.movePointer(finger, to: ends[side])
+            }
+            for side in centers.indices {
+                XCTAssertGreaterThan(idle[side], 0)
+                let contact = alpha(at: ends[side])
+                XCTAssertGreaterThan(contact, idle[side])
+                XCTAssertLessThan(contact, 255)
+                XCTAssertEqual(alpha(at: starts[side]), 0)
+            }
+            XCTAssertGreaterThan(alpha(at: centers[active]), idle[active])
+            XCTAssertEqual(alpha(at: centers[1 - active]), idle[1 - active])
+            surface.endPointer(key, timestamp: 1.4)
+            XCTAssertEqual(alpha(at: centers[active]), idle[active])
+            XCTAssertEqual(alpha(at: ends[active]), 0)
+            XCTAssertGreaterThan(alpha(at: ends[1 - active]), 0)
+            surface.cancelAll()
+            XCTAssertEqual(alpha(at: ends[1 - active]), 0)
+        }
+    }
+
     func testFusionGeometryKeepsButtonsReachableAndCenterFree() throws {
         let cases: [(CGSize, UIEdgeInsets)] = [
             (.init(width: 320, height: 568), .init(top: 20, left: 0, bottom: 0, right: 0)),
@@ -174,8 +315,9 @@ final class UIDesignContractTests: XCTestCase {
                 let safe = PSVirtualGamepadGeometry.safeBounds(size: size, insets: insets)
                 let controls = PSVirtualGamepadGeometry.controls(size: size, insets: insets, mode: .fullGamepad, scale: scale, style: .fusion)
                 let buttons = controls.filter { $0.inputRegion == nil }
-                XCTAssertEqual(controls.count, 17)
-                XCTAssertEqual(buttons.count, 15)
+                XCTAssertEqual(controls.count, 15)
+                XCTAssertEqual(buttons.count, 13)
+                XCTAssertFalse(buttons.contains { $0.kind == .button(.l3) || $0.kind == .button(.r3) })
                 for (index, control) in controls.enumerated() {
                     XCTAssertTrue(safe.insetBy(dx: -0.01, dy: -0.01).contains(control.frame), "\(size) \(scale): \(control.id)")
                     XCTAssertGreaterThanOrEqual(control.frame.width, 44)
@@ -222,13 +364,15 @@ final class UIDesignContractTests: XCTestCase {
                 XCTAssertEqual(edited.first { $0.id == left.id }, left)
             }
         }
-        let disabled = PSVirtualGamepadLayout(controls: ["leftStick": .init(hidden: true)])
+        let disabled = PSVirtualGamepadLayout(controls: ["leftStick": .init(hidden: true),
+                                                         "l3": .init(hidden: false), "r3": .init(hidden: false)])
         let active = PSVirtualGamepadGeometry.controls(size: cases[1].0, insets: .zero, mode: .fullGamepad,
                                                        scale: 1, style: .fusion, layout: disabled)
         XCTAssertFalse(active.contains { $0.kind == .stick(left: true) })
         let editable = PSVirtualGamepadGeometry.controls(size: cases[1].0, insets: .zero, mode: .fullGamepad,
                                                          scale: 1, style: .fusion, layout: disabled, includesHidden: true)
         XCTAssertEqual(editable.first { $0.kind == .stick(left: true) }?.hidden, true)
+        XCTAssertFalse(editable.contains { $0.kind == .button(.l3) || $0.kind == .button(.r3) })
         let touchpad = PSVirtualGamepadGeometry.controls(size: cases[1].0, insets: .zero, mode: .touchpadOnly, scale: 1, style: .fusion)
         XCTAssertEqual(touchpad.map(\.kind), [.touchpad])
         XCTAssertNil(touchpad.first?.inputRegion)
@@ -327,6 +471,11 @@ final class UIDesignContractTests: XCTestCase {
             attachment.name = name
             attachment.lifetime = .keepAlways
             add(attachment)
+            if name == "metrics" {
+                var audio = settings.activeProfile.audioNetwork
+                audio.showStatsOverlayByDefault = false
+                settings.updateAudioNetwork(audio)
+            }
             window.isHidden = true
         }
         let subpages: [(String, AnyView, CGSize, DynamicTypeSize)] = [

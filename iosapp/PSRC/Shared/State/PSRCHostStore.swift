@@ -14,15 +14,28 @@ final class PSRCHostStore {
     private var psnGeneration = UUID()
     private var registrationGeneration = UUID()
     private var remotePairingTask: Task<PSConsoleHost, Error>?
-    private var didLoad = false
+    private static let lanDiscoveryStorageKey = "psrc.lanDiscoveryEnabled.v1"
+    private var initialLoadTask: Task<Void, Never>?
+    private var isInitializing = true
 
     var hosts: [PSConsoleHost] = []
     var selectedHostID: String?
-    var isLANDiscoveryEnabled = true
+    var isLANDiscoveryEnabled = true {
+        didSet {
+            guard !isInitializing, oldValue != isLANDiscoveryEnabled else { return }
+            defaults?.set(isLANDiscoveryEnabled, forKey: Self.lanDiscoveryStorageKey)
+            if isLANDiscoveryEnabled {
+                Task { await self.refreshLANDiscovery() }
+            } else {
+                lanGeneration = UUID()
+                lanCandidates = []
+                lanDiscoveryStatus = .loaded
+            }
+        }
+    }
     var lanDiscoveryStatus: SectionRequestStatus = .idle
     var psnSyncStatus: SectionRequestStatus = .idle
     var lastDiscoveryAt: Date?
-    var natConfig = PSNATTraversalConfig()
     var registrationPhase: PSRegistrationPhase = .idle
     var registrationDraft = PSRegistrationDraft()
     var registrationRejection: PSRegistrationRejection?
@@ -37,6 +50,9 @@ final class PSRCHostStore {
         self.accountStore = accountStore ?? PSNAccountStore(vault: vault)
         self.defaults = defaults
         self.vault = vault
+        if let savedLAN = defaults?.object(forKey: Self.lanDiscoveryStorageKey) as? Bool {
+            self.isLANDiscoveryEnabled = savedLAN
+        }
         if let bytes = defaults?.data(forKey: "psrc.hosts.v2"), let saved = try? JSONDecoder().decode([PSConsoleHost].self, from: bytes) {
             hosts = saved.map { host in
                 var copy = host
@@ -48,6 +64,7 @@ final class PSRCHostStore {
                 return copy
             }
         }
+        self.isInitializing = false
     }
     var psnAccount: PSNAccountProfile { accountStore.profile }
     var supportsStreaming: Bool { bridge.supportsStreaming }
@@ -100,9 +117,14 @@ final class PSRCHostStore {
     var hasSnapshot: Bool { !hosts.isEmpty || lanDiscoveryStatus.hasSnapshot }
     var isAnyDiscoveryLoading: Bool { lanDiscoveryStatus.isLoading || psnSyncStatus.isLoading }
     func loadInitialIfNeeded() async {
-        guard !didLoad else { return }
-        didLoad = true
-        await refreshAllSources()
+        // 并发调用方共享同一首次发现任务，保证自动连接一定等待首次 LAN + PSN 刷新完成。
+        if let task = initialLoadTask {
+            await task.value
+            return
+        }
+        let task = Task { await self.refreshAllSources() }
+        initialLoadTask = task
+        await task.value
     }
     func refreshAllSources() async {
         async let lan: Void = refreshLANDiscovery()
@@ -119,6 +141,7 @@ final class PSRCHostStore {
         do {
             let discovered = try await bridge.scanLANHosts()
             guard lanGeneration == generation, !Task.isCancelled else { return }
+            PSTrace.record("ios-discovery", "hostsDiscovered", .network, ["channel": "lan", "count": .count(discovered.count)], operation: generation.uuidString)
             lanCandidates = discovered
             for index in hosts.indices { hosts[index].powerState = .unknown; hosts[index].lastSeenAt = .distantPast }
             mergeFacts(discovered)
@@ -126,6 +149,7 @@ final class PSRCHostStore {
             lanDiscoveryStatus = .loaded
         } catch {
             guard lanGeneration == generation else { return }
+            PSTrace.record("ios-discovery", "discoveryFailed", .network, ["channel": "lan", "reason": .string(PSTrace.failureCode(error))], operation: generation.uuidString)
             lanDiscoveryStatus = .failed(SectionRequestFailure(title: psLocalizedString("hosts.error.lan_title"), detail: psLocalizedString("hosts.error.lan_detail")), hasSnapshot: !hosts.isEmpty || !lanCandidates.isEmpty)
         }
     }
@@ -139,6 +163,7 @@ final class PSRCHostStore {
         do {
             let devices = try await accountStore.fetchDevices()
             guard psnGeneration == generation, psnAccount.accountIDBase64 == accountID, !Task.isCancelled else { return }
+            PSTrace.record("ios-discovery", "hostsDiscovered", .network, ["channel": "psn", "count": .count(devices.count)], operation: generation.uuidString)
             psnCandidates = devices.map { device in
                 var host = PSConsoleHost.candidate(name: device.name, address: "", model: .ps5)
                 host.id = "psn-\(accountID)-\(device.duid)"
@@ -152,6 +177,7 @@ final class PSRCHostStore {
             psnSyncStatus = .loaded
         } catch {
             guard psnGeneration == generation, psnAccount.accountIDBase64 == accountID else { return }
+            PSTrace.record("ios-discovery", "discoveryFailed", .network, ["channel": "psn", "reason": .string(PSTrace.failureCode(error))], operation: generation.uuidString)
             let authFailure = (error as? PSRCBridgeError) == .psnAuthenticationRequired
             let detailKey = (error as? PSRCBridgeError) == .operationFailed("http_403") ? "account.error.service_rejected" : (authFailure ? "remote.error.auth_detail" : "remote.error.sync_detail")
             psnSyncStatus = .failed(SectionRequestFailure(title: psLocalizedString(authFailure ? "remote.error.auth_title" : "remote.error.sync_title"), detail: psLocalizedString(detailKey), isAuthenticationFailure: authFailure), hasSnapshot: !hosts.isEmpty || !psnCandidates.isEmpty)
@@ -176,8 +202,16 @@ final class PSRCHostStore {
         for candidate in incoming {
             guard let index = hosts.firstIndex(where: { sameIdentity($0, candidate) }) else { continue }
             if candidate.discoverySource == .lanDDP {
-                hosts[index].lanAddress = candidate.lanAddress ?? candidate.ipAddress
-                hosts[index].ipAddress = candidate.ipAddress
+                let discoveredLAN = candidate.lanAddress ?? candidate.ipAddress
+                hosts[index].lanAddress = discoveredLAN
+                if !hosts[index].isDirectAddressLocked || hosts[index].ipAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    hosts[index].ipAddress = candidate.ipAddress
+                }
+                var addresses = hosts[index].directAddresses ?? []
+                if !discoveredLAN.isEmpty && !addresses.contains(discoveredLAN) {
+                    addresses.insert(discoveredLAN, at: 0)
+                    hosts[index].directAddresses = addresses
+                }
                 hosts[index].powerState = candidate.powerState
                 hosts[index].lastSeenAt = candidate.lastSeenAt
                 hosts[index].runningAppName = candidate.runningAppName
@@ -231,7 +265,10 @@ final class PSRCHostStore {
     func addManualHost(nickname: String, ipAddress: String, model: PSConsoleModel, existingHostID: String? = nil) throws -> PSConsoleHost {
         try saveCandidate(.candidate(name: nickname, address: ipAddress.trimmingCharacters(in: .whitespacesAndNewlines), model: model), associating: existingHostID)
     }
-    func hideHost(id: String) { update(id) { $0.isHidden = true }; if selectedHostID == id { selectedHostID = visibleHosts.first?.id } }
+    func hideHost(id: String) {
+        update(id) { $0.isHidden = true; $0.autoConnect = false }
+        if selectedHostID == id { selectedHostID = visibleHosts.first?.id }
+    }
     func unhideHost(id: String) { update(id) { $0.isHidden = false } }
     func deleteHost(id: String) {
         if let host = hosts.first(where: { $0.id == id }), let ref = host.credentialReference {
@@ -245,17 +282,20 @@ final class PSRCHostStore {
     var autoConnectCandidate: PSConsoleHost? {
         visibleHosts.first { host in
             guard host.autoConnect && host.isRegistered else { return false }
-            if host.hasDirectRoute { return host.powerState == .online || host.powerState == .standby || !host.ipAddress.isEmpty }
-            return host.hasPSNRoute && accountStore.hasIdentity
+            if PSStreamConnectionRoute.automatic.usesPSN(for: host, psnAvailable: accountStore.hasIdentity) {
+                return host.hasPSNRoute && accountStore.hasIdentity
+            }
+            return host.hasDirectRoute
         }
     }
     func setAutoConnect(_ enabled: Bool, for id: String) { for index in hosts.indices { hosts[index].autoConnect = hosts[index].id == id && enabled }; persist() }
+    func clearAutoConnect() { for index in hosts.indices { hosts[index].autoConnect = false }; persist() }
     func renameHost(_ name: String, for id: String) { update(id) { $0.nickname = name } }
     func setPreferredDirectAddress(_ address: String, for id: String) {
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         update(id) { host in
-            var list = [trimmed] + [host.ipAddress, host.lanAddress].compactMap { $0 } + (host.directAddresses ?? [])
+            let list = [trimmed] + [host.ipAddress, host.lanAddress].compactMap { $0 } + (host.directAddresses ?? [])
             var unique: [String] = []
             for item in list {
                 let clean = item.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -263,6 +303,7 @@ final class PSRCHostStore {
             }
             host.ipAddress = trimmed
             host.directAddresses = unique
+            host.isDirectAddressLocked = trimmed != host.lanAddress?.trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
     func removeDirectAddress(_ address: String, for id: String) {
@@ -278,6 +319,7 @@ final class PSRCHostStore {
             host.directAddresses = remaining
             if host.ipAddress.trimmingCharacters(in: .whitespacesAndNewlines) == target {
                 host.ipAddress = remaining.first ?? ""
+                host.isDirectAddressLocked = false
             }
         }
     }
@@ -462,7 +504,7 @@ final class PSRCHostStore {
         appendPairingLog(.error, "stage=\(failedStage) error=\(registrationRejection?.code ?? "REG_FAILED")")
     }
     private func appendPairingLog(_ level: PSSessionLogLevel, _ message: String) {
-        pairingLogs.insert(PSSessionLogEntry(level: level, subsystem: "pairing", message: message), at: 0)
+        pairingLogs.insert(PSSessionLogEntry(level: level, subsystem: "pairing", message: PSTraceRedactor.text(message, hideAddresses: false)), at: 0)
         if pairingLogs.count > 100 { pairingLogs.removeLast(pairingLogs.count - 100) }
         if level == .error { Self.pairingLogger.error("\(message, privacy: .public)") }
         else { Self.pairingLogger.notice("\(message, privacy: .public)") }

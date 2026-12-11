@@ -96,6 +96,8 @@ pub enum Mode {
     ClientDuid48,
     Silent,
     SilentStart,
+    ManualNegotiation,
+    PlainConfirmation,
     Conflict,
     Flood,
     NoPong,
@@ -105,8 +107,10 @@ pub enum Mode {
     UncertainCreate,
     SilentLostCreate,
     RejectedCreate,
+    RefusedCreateConnection,
     RejectedPush,
     RejectedStart,
+    UnavailableStart,
     Ps4Full,
 }
 #[derive(Debug, Clone)]
@@ -117,6 +121,7 @@ pub struct Captured {
     pub body: Value,
 }
 struct State {
+    start_snapshot: Mutex<Option<Value>>,
     mode: Mode,
     refresh: bool,
     posts: AtomicUsize,
@@ -129,6 +134,7 @@ struct State {
     udp_port: AtomicUsize,
     local_sid: AtomicUsize,
     result_delay_ms: AtomicUsize,
+    create_delay_ms: AtomicUsize,
     creation_context: Mutex<Option<String>>,
     verify_creation: AtomicUsize,
     delete_failures: AtomicUsize,
@@ -141,11 +147,17 @@ pub struct Mock {
     pub client: Arc<PsnClient>,
 }
 impl Mock {
+    pub fn set_start_snapshot(&self, snapshot: Value) {
+        *self.state.start_snapshot.lock().unwrap() = Some(snapshot);
+    }
     pub fn base_url(&self) -> &str {
         &self.state.base
     }
     pub fn set_udp(&self, descriptions: Vec<ConnectionDescription>) {
         *self.state.udp.lock().unwrap() = descriptions;
+    }
+    pub fn delay_create(&self, millis: usize) {
+        self.state.create_delay_ms.store(millis, Ordering::SeqCst);
     }
     pub async fn new(mode: Mode, refresh: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -154,6 +166,7 @@ impl Mock {
         let ws = ws_listener.local_addr().unwrap().to_string();
         let (notices, mut receiver) = mpsc::unbounded_channel();
         let state = Arc::new(State {
+            start_snapshot: Mutex::new(None),
             mode,
             refresh,
             posts: AtomicUsize::new(0),
@@ -166,6 +179,7 @@ impl Mock {
             udp_port: AtomicUsize::new(0),
             local_sid: AtomicUsize::new(11),
             result_delay_ms: AtomicUsize::new(0),
+            create_delay_ms: AtomicUsize::new(100),
             creation_context: Mutex::new(None),
             verify_creation: AtomicUsize::new(usize::from(mode != Mode::UncertainCreate)),
             delete_failures: AtomicUsize::new(0),
@@ -221,6 +235,12 @@ impl Mock {
         });
         let task_state = state.clone();
         let http = tokio::spawn(async move {
+            if mode == Mode::RefusedCreateConnection {
+                let (discovery, _) = listener.accept().await.unwrap();
+                drop(listener);
+                handle(discovery, task_state).await;
+                return;
+            }
             let mut tasks = JoinSet::new();
             loop {
                 tokio::select! {
@@ -325,6 +345,13 @@ async fn respond(stream: &mut TcpStream, status: u16, value: Value) {
     let response=format!("HTTP/1.1 {status} Response\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
     let _ = stream.write_all(response.as_bytes()).await;
 }
+async fn confirm(stream: &mut TcpStream, mode: Mode) {
+    if mode == Mode::PlainConfirmation {
+        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 8\r\nConnection: close\r\n\r\nAccepted").await.unwrap();
+    } else {
+        respond(stream, 200, Value::Null).await;
+    }
+}
 async fn handle(mut stream: TcpStream, state: Arc<State>) {
     let request = parse(&mut stream).await;
     state.requests.lock().unwrap().push(request.clone());
@@ -348,7 +375,11 @@ async fn handle(mut stream: TcpStream, state: Arc<State>) {
                 break true;
             }
         };
-        respond(&mut stream, if failures { 503 } else { 404 }, Value::Null).await;
+        if !failures && state.mode == Mode::PlainConfirmation {
+            confirm(&mut stream, state.mode).await;
+        } else {
+            respond(&mut stream, if failures { 503 } else { 404 }, Value::Null).await;
+        }
         return;
     }
     if request.method == "GET"
@@ -356,6 +387,13 @@ async fn handle(mut stream: TcpStream, state: Arc<State>) {
             .path
             .starts_with("/api/sessionManager/v1/remotePlaySessions")
     {
+        if !request.path.contains('?') {
+            let snapshot = state.start_snapshot.lock().unwrap().clone();
+            if let Some(snapshot) = snapshot {
+                respond(&mut stream, 200, snapshot).await;
+                return;
+            }
+        }
         let id = request
             .headers
             .iter()
@@ -428,7 +466,10 @@ async fn handle(mut stream: TcpStream, state: Arc<State>) {
             return;
         }
         if state.mode == Mode::DelayedCreate {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            tokio::time::sleep(Duration::from_millis(
+                state.create_delay_ms.load(Ordering::SeqCst) as u64,
+            ))
+            .await;
         }
         if state.mode == Mode::HeldCreate {
             std::future::pending::<()>().await;
@@ -443,6 +484,10 @@ async fn handle(mut stream: TcpStream, state: Arc<State>) {
     if request.path == "/api/cloudAssistedNavigation/v2/users/me/commands"
         || request.path.contains("/remoteConsole/wakeUp")
     {
+        if state.mode == Mode::UnavailableStart {
+            respond(&mut stream, 503, Value::Null).await;
+            return;
+        }
         if state.mode == Mode::RejectedStart {
             respond(
                 &mut stream,
@@ -452,7 +497,7 @@ async fn handle(mut stream: TcpStream, state: Arc<State>) {
             .await;
             return;
         }
-        if state.mode == Mode::SilentStart {
+        if matches!(state.mode, Mode::Silent | Mode::SilentStart) {
             respond(&mut stream, 200, serde_json::json!({})).await;
             return;
         }
@@ -466,8 +511,10 @@ async fn handle(mut stream: TcpStream, state: Arc<State>) {
             let _=state.notices.send(notice("psn:sessionManager:sys:rps:members:created",json!({"members":[{"deviceUniqueId":"22".repeat(32),"platform":"PS5","accountId":ACCOUNT.to_string()}]})));
         }
         let _=state.notices.send(notice("psn:sessionManager:sys:rps:members:created",json!({"members":[{"deviceUniqueId":"11".repeat(32),"platform":"PS5","accountId":ACCOUNT.to_string()}]})));
-        let _ = state.notices.send(message(host_body(&state, "OFFER", 100)));
-        respond(&mut stream, 200, json!({})).await;
+        if state.mode != Mode::ManualNegotiation {
+            let _ = state.notices.send(message(host_body(&state, "OFFER", 100)));
+        }
+        confirm(&mut stream, state.mode).await;
         return;
     }
     if request.path.ends_with("/sessionMessage") {
@@ -478,6 +525,11 @@ async fn handle(mut stream: TcpStream, state: Arc<State>) {
             serde_json::from_str(payload.strip_prefix("ver=1.0, type=text, body=").unwrap())
                 .unwrap();
         let req = data["reqId"].as_u64().unwrap() as u16;
+        if state.mode == Mode::ManualNegotiation {
+            confirm(&mut stream, state.mode).await;
+            return;
+        }
+        let control = state.udp_port.load(Ordering::SeqCst) == 0;
         if data["action"] == "RESULT" {
             tokio::time::sleep(Duration::from_millis(
                 state.result_delay_ms.load(Ordering::SeqCst) as u64,
@@ -490,7 +542,7 @@ async fn handle(mut stream: TcpStream, state: Arc<State>) {
                     data["connRequest"]["sid"].as_u64().unwrap() as usize,
                     Ordering::SeqCst,
                 );
-                let mut duplicate = host_body(&state, "OFFER", if req == 1 { 100 } else { 102 });
+                let mut duplicate = host_body(&state, "OFFER", if control { 100 } else { 102 });
                 if state.mode == Mode::Conflict {
                     duplicate["connRequest"]["candidate"][0]["port"] = json!(51000);
                 }
@@ -505,17 +557,19 @@ async fn handle(mut stream: TcpStream, state: Arc<State>) {
                 let _ = state.notices.send(message(host_body(
                     &state,
                     "ACCEPT",
-                    if req == 2 { 101 } else { 103 },
+                    if control { 101 } else { 103 },
                 )));
-                if !state.udp.lock().unwrap().is_empty() && req == 2 {
+                if control {
                     state.udp_port.store(1, Ordering::SeqCst);
-                    // 数据OFFER可在控制ACCEPT返回前到达。
-                    let _ = state.notices.send(message(host_body(&state, "OFFER", 102)));
+                    if !state.udp.lock().unwrap().is_empty() {
+                        // 数据OFFER可在控制ACCEPT返回前到达。
+                        let _ = state.notices.send(message(host_body(&state, "OFFER", 102)));
+                    }
                 }
             }
             _ => {}
         }
-        respond(&mut stream, 200, Value::Null).await;
+        confirm(&mut stream, state.mode).await;
         return;
     }
     panic!("unexpected request: {request:?}");

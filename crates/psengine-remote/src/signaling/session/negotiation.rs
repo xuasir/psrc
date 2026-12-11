@@ -8,7 +8,19 @@ impl PsnSession {
         deadline: Instant,
         token: &CancellationToken,
     ) -> Result<SessionMessage> {
+        let stage = match action {
+            Action::Offer => "等待主机 OFFER",
+            Action::Result => "等待主机 RESULT",
+            Action::Accept => "等待主机 ACCEPT",
+            _ => "等待PSN会话消息",
+        };
         loop {
+            if token.is_cancelled() {
+                return Err(RemoteError::Cancelled);
+            }
+            if Instant::now() >= deadline {
+                return Err(RemoteError::Timeout(stage));
+            }
             if let Some(index) = self
                 .messages
                 .iter()
@@ -16,6 +28,11 @@ impl PsnSession {
             {
                 let message = self.remove_message(index)?;
                 if message.error != 0 {
+                    log::warn!(
+                        "PSN主机拒绝信令消息：stage=signal_rejected action={:?} error={}",
+                        message.action,
+                        message.error
+                    );
                     return Err(RemoteError::SignalRejected(message.error));
                 }
                 return Ok(message);
@@ -37,7 +54,7 @@ impl PsnSession {
                     continue;
                 }
             }
-            self.receive(deadline, token).await?;
+            self.receive(stage, deadline, token).await?;
         }
     }
     pub(super) fn remember_offer(&mut self, offer: &SessionMessage) -> Result<bool> {
@@ -76,15 +93,30 @@ impl PsnSession {
             return Err(RemoteError::Phase("控制/数据端口按顺序协商"));
         }
         local.validate()?;
-        let deadline = deadline.min(Instant::now() + self.config.stage_timeout);
         log::info!("PSN连接阶段：port={port:?} stage=wait_offer");
         let result = async {
+            // 预备 OFFER 占用一个请求号，报文保留准备时已知的主机 SID。
+            self.next_request()?;
+            local.peer_sid = self.console_sid;
+            let offer_deadline = self.stage_deadline(deadline);
             let remote = loop {
-                let offer = self.message(Action::Offer, None, deadline, token).await?;
-                self.remember_offer(&offer)?;
-                self.send(&SessionMessage::result(offer.request_id), deadline, token)
+                let offer = self
+                    .message(Action::Offer, None, offer_deadline, token)
                     .await?;
-                if !self.consumed_offers.contains(&offer.request_id) {
+                self.remember_offer(&offer)?;
+                let consumed = self.consumed_offers.contains(&offer.request_id);
+                let reply_deadline = if consumed {
+                    offer_deadline
+                } else {
+                    self.stage_deadline(deadline)
+                };
+                self.send(
+                    &SessionMessage::result(offer.request_id),
+                    reply_deadline,
+                    token,
+                )
+                .await?;
+                if !consumed {
                     self.consumed_offers.push_back(offer.request_id);
                     if self.consumed_offers.len() > 16 {
                         self.consumed_offers.pop_front();
@@ -94,7 +126,7 @@ impl PsnSession {
                         .ok_or(RemoteError::Invalid("主机OFFER缺少候选"))?;
                 }
             };
-            local.peer_sid = remote.sid;
+            self.console_sid = remote.sid;
             local.peer = Some(PeerIdentity {
                 account_id: self.client.account_id,
                 platform: "REMOTE_PLAY".into(),
@@ -115,19 +147,20 @@ impl PsnSession {
                     error: 0,
                     connection: Some(local.clone()),
                 },
-                deadline,
+                self.stage_deadline(deadline),
                 token,
             )
             .await?;
-            self.message(Action::Result, Some(request), deadline, token)
+            self.message(
+                Action::Result,
+                Some(request),
+                self.stage_deadline(deadline),
+                token,
+            )
+            .await?;
+            log::info!("PSN连接阶段：port={port:?} stage=offer_acked");
+            self.observe_snapshot(true, self.stage_deadline(deadline), token)
                 .await?;
-            // 参考每轮确认 OFFER 后查询快照；诊断查询沿用阶段预算和取消。
-            if let Err(error) = self.client.snapshot(&self.id, true, deadline, token).await {
-                if matches!(error, RemoteError::Cancelled) {
-                    return Err(error);
-                }
-                log::warn!("PSN会话快照查询：{error}");
-            }
             self.active = Some(Active {
                 port,
                 local,
@@ -136,7 +169,8 @@ impl PsnSession {
             Ok(remote)
         }
         .await;
-        if result.is_err() {
+        if let Err(error) = &result {
+            log::warn!("PSN协商阶段失败：port={port:?} stage=offer_failed cause={error}");
             let _ = self.close().await;
         }
         result
@@ -209,7 +243,6 @@ impl PsnSession {
             }),
             hashed_id: Zeroizing::new([0; 20]),
         };
-        let deadline = deadline.min(Instant::now() + self.config.stage_timeout);
         log::info!("PSN连接阶段：port={port:?} stage=accept");
         let result = async {
             let request = self.next_request()?;
@@ -220,19 +253,25 @@ impl PsnSession {
                     error: 0,
                     connection: Some(connection),
                 },
-                deadline,
+                self.stage_deadline(deadline),
                 token,
             )
             .await?;
-            let accept = self.message(Action::Accept, None, deadline, token).await?;
+            let accept = self
+                .message(Action::Accept, None, self.stage_deadline(deadline), token)
+                .await?;
             let remote = accept
                 .connection
                 .ok_or(RemoteError::Invalid("主机ACCEPT缺少描述"))?;
             if remote.sid != remote_sid || remote.peer_sid != local_sid {
                 return Err(RemoteError::Phase("ACCEPT会话身份冲突"));
             }
-            self.send(&SessionMessage::result(accept.request_id), deadline, token)
-                .await?;
+            self.send(
+                &SessionMessage::result(accept.request_id),
+                self.stage_deadline(deadline),
+                token,
+            )
+            .await?;
             self.phase = match port {
                 RemotePort::Control => SignalPhase::ControlAccepted,
                 RemotePort::Data => SignalPhase::DataAccepted,
@@ -241,7 +280,8 @@ impl PsnSession {
             Ok(remote)
         }
         .await;
-        if result.is_err() {
+        if let Err(error) = &result {
+            log::warn!("PSN协商阶段失败：port={port:?} stage=accept_failed cause={error}");
             let _ = self.close().await;
         }
         result

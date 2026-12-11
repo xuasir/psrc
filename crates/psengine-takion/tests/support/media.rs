@@ -95,16 +95,5 @@ pub fn send_video(h: &mut Host, index: u16, unit: u16, payload: &[u8]) {
     send_video_frame(h, index, 7, unit, payload);
 }
 pub fn send_video_frame(h: &mut Host, index: u16, frame: u16, unit: u16, payload: &[u8]) {
-    let pos = h.security.reserve(payload.len() + 16).unwrap();
-    let mut b = vec![0; 21];
-    b[0] = 2;
-    b[1..3].copy_from_slice(&index.to_be_bytes());
-    b[3..5].copy_from_slice(&frame.to_be_bytes());
-    b[5..9].copy_from_slice(&(((unit as u32) << 21) | (2 << 10) | 1).to_be_bytes());
-    b[9] = 1;
-    b[14..18].copy_from_slice(&(pos as u32).to_be_bytes());
-    b.extend(payload);
-    let end = b.len();
-    h.security.seal(&mut b, pos, Some(21..end)).unwrap();
-    h.socket.send_to(&b, h.peer).unwrap();
+    h.send_video_unit(index, frame, unit, 3, 1, payload);
 }

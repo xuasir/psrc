@@ -155,6 +155,15 @@ fn encrypted_media_start_early_av_negotiation_heartbeat_and_disconnect() {
             Message::StreamInfo(StreamInfo::input_audio())
         );
         assert_eq!(h.read_message(), Message::IdrRequest);
+        let history = [0x80, 0x88, 0, 0x80, 0x88, 0xff];
+        for (seq, count_field) in [(4, 0), (5, 1)] {
+            let pos = h.security.reserve(history.len() + 16).unwrap();
+            let mut packet = feedback_packet(false, seq, pos, &history).unwrap();
+            packet[3] = count_field;
+            let end = packet.len();
+            h.security.seal(&mut packet, pos, Some(12..end)).unwrap();
+            h.socket.send_to(&packet, h.peer).unwrap();
+        }
         assert_eq!(h.read_message(), Message::Heartbeat);
         h.send_message(Message::Disconnect {
             reason: "Host complete".into(),
@@ -203,6 +212,14 @@ fn encrypted_media_start_early_av_negotiation_heartbeat_and_disconnect() {
     };
     assert_eq!(av.payload, [8, 9, 10]);
     session.request_idr().unwrap();
+    let MediaEvent::Feedback(history) = session
+        .next_event(Instant::now() + Duration::from_secs(1))
+        .unwrap()
+    else {
+        panic!("等待数量与明文匹配的输入历史")
+    };
+    assert_eq!(history.sequence, 5);
+    assert_eq!(history.payload, [0x80, 0x88, 0, 0x80, 0x88, 255]);
     assert!(
         matches!(session.next_event(Instant::now()+Duration::from_secs(1)).unwrap(),MediaEvent::Disconnected(reason)if reason=="Host complete")
     );

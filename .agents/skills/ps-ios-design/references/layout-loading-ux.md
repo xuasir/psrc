@@ -50,7 +50,7 @@ Adaptive stack/sidebar (`>= 900pt`) + **Cross-Section Local Search (`SettingsSea
 2. **视频与画质 (`video`):** Per-target profile (`PS5` / `PS4` / `本地`), Resolution (`360p` / `540p` / `720p` / `1080p`), FPS (`30` / `60`), Bitrate preset pills + fine Mbps slider, Codec (`H.264` / `H.265` / `H.265 HDR`), Aspect/Scaling (`适应` / `无黑边` / `拉伸` / `缩放`), Metal Render Preset (`快速` / `默认` / `高质量` / `高质量 + MetalFX`), HDR/Color Gamut & Sharpening.
 3. **音频与网络 (`audioNetwork`):** Audio/Video mode, Audio Buffer Size (`ms`), Start Mic Unmuted, Speech Processing (Noise Suppression dB / Echo Cancellation dB), Weak Wi-Fi Warning threshold (`%`), Max Reported Packet Loss (`%`), Request IDR on FEC Failure, Show Stream Stats Overlay.
 4. **主机与凭据 (`consoles`):** Registered Consoles (Auto-Connect toggle, Update PIN, Delete), Hidden Consoles (Unhide), Local LAN Discovery toggle.
-5. **诊断与日志 (`diagnostics`):** Verbose Logging, Sanitize Logs, Session Log Viewer & Export, Hardware/Runtime Capability Facts (VideoToolbox, Metal, CoreHaptics, GameController, Local Network).
+5. **诊断与日志 (`diagnostics`)** 顶部展示设备与运行时能力。下方的日志区将最近串流、当前文件、全部日志的导出与复制、清空放入同一设置分组，每项独占一行。历史按日期、类型和状态选择，日志正文通过分享文件或复制文本读取。
 6. **关于 (`about`):** Version, Proprietary License & Clean-Room Protocol Statement.
 
 ### Fullscreen Streaming Shell (`StreamingSessionView`)

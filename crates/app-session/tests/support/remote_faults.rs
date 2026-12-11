@@ -110,8 +110,9 @@ async fn remote_fault(fault: Fault, failed_delete: bool) {
             Fault::SilentData | Fault::CancelData | Fault::TerminateData
         ) {
             peer.wait_switch();
+            peer.acknowledge_switch_delivery();
             if fault != Fault::LostSwitchAck {
-                peer.acknowledge_switch();
+                peer.confirm_switch();
             }
         }
         control_stopped
@@ -219,10 +220,7 @@ async fn remote_fault(fault: Fault, failed_delete: bool) {
         let reason = snapshot.message.unwrap();
         match fault {
             Fault::SilentData => assert!(reason.contains("双向候选探测"), "{reason}"),
-            Fault::LostSwitchAck => assert!(
-                reason.contains("重传") || reason.contains("切换"),
-                "{reason}"
-            ),
+            Fault::LostSwitchAck => assert!(reason.contains("0x0034"), "{reason}"),
             Fault::Terminate | Fault::TerminateData => assert!(reason.contains("终止"), "{reason}"),
             Fault::MemberExit => assert!(reason.contains("成员退出"), "{reason}"),
             _ => unreachable!(),

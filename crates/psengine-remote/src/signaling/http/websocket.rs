@@ -32,6 +32,7 @@ impl PsnClient {
             .map_err(|_| RemoteError::Invalid("推送握手协议"))?;
         self.endpoints.validate(&url)?;
         bounded(
+            "push_handshake",
             async {
                 let mut response = self
                     .client

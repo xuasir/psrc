@@ -279,8 +279,6 @@ struct SettingsVideoDetailView: View {
     @Bindable var settingsStore: PSRCSettingsStore
     @State private var selectedTarget: PSStreamTargetProfile = .ps5
 
-    private let bitratePresets: [Double] = [10, 15, 24, 35, 50]
-
     private var configBinding: Binding<PSVideoTargetConfig> {
         Binding(
             get: { settingsStore.videoConfig(for: selectedTarget) },
@@ -319,36 +317,13 @@ struct SettingsVideoDetailView: View {
                     ) { $0.rawValue }
                     .psSettingsHint(psLocalizedString("settings.video.codec_hint"))
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        PSSliderRow(
-                            title: psLocalizedString("settings.video.bitrate"),
-                            value: configBinding.bitrateMbps,
-                            range: 5...60,
-                            step: 1,
-                            valueLabel: "\(Int(configBinding.wrappedValue.bitrateMbps)) Mbps"
-                        )
-
-                        HStack(spacing: 6) {
-                            ForEach(bitratePresets, id: \.self) { mbps in
-                                let active = Int(configBinding.wrappedValue.bitrateMbps) == Int(mbps)
-                                Button {
-                                    configBinding.wrappedValue.bitrateMbps = mbps
-                                } label: {
-                                    Text("\(Int(mbps))M")
-                                        .psFont(.caption, weight: .semibold, monospacedDigits: true)
-                                        .foregroundStyle(active ? PSThemePalette.onBrand : PSThemePalette.textSecondary)
-                                        .frame(maxWidth: .infinity, minHeight: PSControlMetrics.minimumHitTarget)
-                                        .background {
-                                            Capsule(style: .continuous)
-                                                .fill(active ? PSThemePalette.brand : PSThemePalette.filterTrack)
-                                        }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, PSLayoutPolicy.rowInset)
-                        .padding(.bottom, 10)
-                    }
+                    PSSliderRow(
+                        title: psLocalizedString("settings.video.bitrate"),
+                        value: configBinding.bitrateMbps,
+                        range: PSVideoTargetConfig.bitrateRangeMbps,
+                        step: 1,
+                        valueLabel: "\(configBinding.wrappedValue.bitrateMbps.formatted()) Mbps"
+                    )
                 }
             }
 
@@ -368,6 +343,23 @@ struct SettingsVideoDetailView: View {
                         selection: configBinding.renderPreset
                     ) { renderPresetLabel($0) }
                     .psSettingsHint(psLocalizedString("settings.video.metalfx_hint"))
+
+                    PSSettingsToggle(
+                        title: psLocalizedString("settings.video.frame_generation"),
+                        subtitle: psLocalizedString(frameGenerationHint),
+                        systemImage: "square.2.layers.3d", isOn: configBinding.frameGenerationEnabled
+                    )
+                    .accessibilityIdentifier("settings-frame-generation")
+                    if configBinding.wrappedValue.frameGenerationEnabled {
+                        PSSettingsPicker(title: psLocalizedString("settings.video.generation_pacing"), systemImage: "timer",
+                                         options: PSFrameGenerationPacing.allCases, selection: configBinding.frameGenerationPacing) {
+                            psLocalizedString($0.localizationKey)
+                        }
+                        PSSettingsPicker(title: psLocalizedString("settings.video.generation_resolution"), systemImage: "rectangle.dashed",
+                                         options: PSFrameGenerationResolution.allCases, selection: configBinding.frameGenerationResolution) {
+                            psLocalizedString($0.localizationKey)
+                        }
+                    }
 
                     PSSettingsPicker(
                         title: psLocalizedString("settings.video.deband"),
@@ -419,6 +411,14 @@ struct SettingsVideoDetailView: View {
         case .ps4: return "PS4"
         case .local: return psLocalizedString("settings.video.target.local")
         }
+    }
+
+    private var frameGenerationHint: String {
+        let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.screen }.first
+        if configBinding.wrappedValue.fps == .fps60, let screen, screen.maximumFramesPerSecond < 120 {
+            return "settings.video.generation_120_hint"
+        }
+        return "settings.video.generation_hint"
     }
 
     private func aspectLabel(_ mode: PSVideoAspectMode) -> String {
@@ -616,9 +616,7 @@ struct SettingsConsolesDetailView: View {
             },
             set: { option in
                 if option.id.isEmpty {
-                    if let active = hostStore.hosts.first(where: \.autoConnect) {
-                        hostStore.setAutoConnect(false, for: active.id)
-                    }
+                    hostStore.clearAutoConnect()
                 } else {
                     hostStore.setAutoConnect(true, for: option.id)
                 }
@@ -712,7 +710,6 @@ struct SettingsDiagnosticsDetailView: View {
     @Bindable var settingsStore: PSRCSettingsStore
     @Bindable var streamStore: PSRCStreamStore
 
-    @State private var copiedNotice = false
     private let capabilities = ApplePlatformStreamingRuntime().probeHardwareCapabilities()
 
     var body: some View {
@@ -751,12 +748,13 @@ struct SettingsDiagnosticsDetailView: View {
 
             PSSettingsForm(title: psLocalizedString("settings.diagnostics.logs_section")) {
                 PSSettingsGroup {
-                    PSSettingsToggle(
-                        title: psLocalizedString("settings.diagnostics.verbose"),
-                        systemImage: "text.alignleft",
-                        isOn: $settingsStore.general.verboseLogging
-                    )
-
+                    PSSettingsPicker(title: psLocalizedString("trace.profile"), systemImage: "slider.horizontal.3",
+                                     options: PSTraceProfile.allCases, selection: $settingsStore.general.recordingProfile) {
+                        psLocalizedString($0.titleKey)
+                    }
+                    PSSettingsToggle(title: psLocalizedString("trace.lightweight"), systemImage: "leaf",
+                                     isOn: Binding(get: { settingsStore.general.traceLightweight ?? false },
+                                                   set: { settingsStore.general.traceLightweight = $0 }))
                     PSSettingsToggle(
                         title: psLocalizedString("settings.diagnostics.sanitize"),
                         subtitle: psLocalizedString("settings.diagnostics.sanitize_hint"),
@@ -764,81 +762,14 @@ struct SettingsDiagnosticsDetailView: View {
                         isOn: $settingsStore.general.sanitizeLogs
                     )
                 }
-                let exportedText = streamStore.exportLogs(
-                    sanitized: settingsStore.general.sanitizeLogs,
-                    streamerMode: settingsStore.general.streamerMode,
-                    additional: hostStore.pairingLogs
-                )
-
-                HStack(spacing: 10) {
-                    ShareLink(item: exportedText) {
-                        Label(psLocalizedString("settings.diagnostics.share_logs"), systemImage: "square.and.arrow.up")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(PSPrimaryButtonStyle(compact: true))
-
-                    Button {
-                        UIPasteboard.general.string = exportedText
-                        copiedNotice = true
-                    } label: {
-                        Text(psLocalizedString("common.copy"))
-                    }
-                    .buttonStyle(PSSecondaryButtonStyle(fullWidth: true))
-                }
-
-                if copiedNotice {
-                    Text(psLocalizedString("settings.diagnostics.copied"))
-                        .psFont(.caption, weight: .semibold)
-                        .foregroundStyle(PSThemePalette.success)
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    let entries = (hostStore.pairingLogs + streamStore.logs).sorted { $0.timestamp > $1.timestamp }
-                    if entries.isEmpty {
-                        Text(psLocalizedString("settings.diagnostics.empty_logs"))
-                            .psFont(.caption)
-                            .foregroundStyle(PSThemePalette.textSecondary)
-                    } else {
-                        ForEach(entries.prefix(20)) { entry in
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text("[\(entry.subsystem)]")
-                                        .psFont(.caption, weight: .bold, design: .monospaced)
-                                        .foregroundStyle(PSThemePalette.brandAccent)
-                                    Spacer()
-                                    Text(entry.timestamp.formatted(date: .omitted, time: .standard))
-                                        .psFont(.caption, monospacedDigits: true)
-                                        .foregroundStyle(PSThemePalette.textSecondary)
-                                }
-                                Text(
-                                    settingsStore.general.sanitizeLogs || settingsStore.general.streamerMode
-                                        ? entry.message.replacingOccurrences(
-                                            of: #"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"#,
-                                            with: "•••.•••.•••.•••",
-                                            options: .regularExpression
-                                        )
-                                        : entry.message
-                                )
-                                .psFont(.caption, design: .monospaced)
-                                .foregroundStyle(PSThemePalette.textPrimary)
-                            }
-                            .padding(.vertical, 4)
-                        }
-                    }
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .psSurface(radius: PSLayoutPolicy.cardRadius)
-
-                PSSettingsActionButton(
-                    title: psLocalizedString("settings.diagnostics.clear_logs"),
-                    systemImage: "trash",
-                    role: .destructive
-                ) {
+                PSTraceControls(surface: .settings, onCopy: {
+                    UIPasteboard.general.string = streamStore.exportLogs(sanitized: settingsStore.general.sanitizeLogs,
+                                                                        streamerMode: settingsStore.general.streamerMode,
+                                                                        additional: hostStore.pairingLogs)
+                }, onClear: {
                     streamStore.clearLogs()
                     hostStore.pairingLogs.removeAll()
-                    copiedNotice = false
-                }
+                })
             }
         }
     }

@@ -65,6 +65,18 @@ fn control_http_fields_and_counter_sequence_match_reference_vectors() {
             Profile::Ps4V10 => 4,
             Profile::Ps5V1 => 5,
         };
+        assert_eq!(
+            built
+                .header
+                .lines()
+                .any(|line| line.starts_with("RP-PadProcNo:")),
+            profile == Profile::Ps5V1
+        );
+        if profile == Profile::Ps5V1 {
+            assert!(built
+                .header
+                .contains("RP-ConPath: 1\r\nRP-PadProcNo: 3\r\nRP-StartBitrate: "));
+        }
         assert_eq!(built.codec.counters(), (local_counter, 0));
     }
 }

@@ -4,6 +4,69 @@ import XCTest
 
 @MainActor
 final class PSRCStoreTests: XCTestCase {
+    func testStreamingControlSurfacesReleaseInputAndConnectionWaitResets() {
+        var instant = ContinuousClock.now
+        let stream = PSRCStreamStore(now: { instant })
+        let controller = PSRCControllerStore()
+        stream.state = .connecting(hostName: "Fixture")
+        instant += .seconds(4)
+        XCTAssertEqual(stream.connectionWaitSeconds, 4)
+        stream.state = .waking(hostName: "Fixture")
+        instant += .seconds(1)
+        XCTAssertEqual(stream.connectionWaitSeconds, 5)
+        stream.state = .streaming(hostName: "Fixture")
+        XCTAssertEqual(stream.connectionWaitSeconds, 0)
+        stream.bindVirtualController(controller)
+        defer { stream.unbindVirtualController() }
+        for surface in [PSStreamingControlsSurface.controlCenter, .picture, .diagnostics, .touchLayouts, .layoutEditor, .logs] {
+            stream.controlsSurface = .hidden
+            controller.setSimulatedButton(.cross, pressed: true)
+            XCTAssertTrue(stream.virtualControlsEnabled)
+            stream.controlsSurface = surface
+            XCTAssertFalse(stream.virtualControlsEnabled)
+            XCTAssertEqual(controller.virtualInputSnapshot, .init())
+        }
+        stream.showsPicturePanel = true
+        stream.showsControlsOverlay = false
+        XCTAssertEqual(stream.controlsSurface, .picture)
+        stream.showsDiagnosticsRail = true
+        XCTAssertFalse(stream.showsPicturePanel)
+        stream.state = .connecting(hostName: "Retry")
+        XCTAssertEqual(stream.connectionWaitSeconds, 0)
+    }
+
+    func testFusionDoubleTapHoldsStickClicksAndCancellationClearsHistory() throws {
+        let surface = PSVirtualGamepadSurfaceView()
+        surface.frame = CGRect(x: 0, y: 0, width: 852, height: 393)
+        surface.mode = .fullGamepad; surface.style = .fusion; surface.hapticsEnabled = false
+        surface.setNeedsLayout(); surface.layoutIfNeeded()
+        var snapshot = PSControllerInputSnapshot()
+        surface.onInput = { snapshot = $0 }
+        let fingers = (0..<2).map { _ in NSObject() }
+        for (id, button) in [("leftStick", PSDualSenseButton.l3), ("rightStick", .r3)] {
+            let region = try XCTUnwrap(surface.controls.first { $0.id == id }?.inputRegion)
+            let point = CGPoint(x: region.midX, y: region.minY + 16)
+            let key = ObjectIdentifier(fingers[0])
+            surface.beginPointer(key, at: point, timestamp: 1)
+            surface.endPointer(key, timestamp: 1.1)
+            XCTAssertFalse(snapshot.pressedButtons.contains(button))
+            surface.beginPointer(key, at: point, timestamp: 1.2)
+            XCTAssertTrue(snapshot.pressedButtons.contains(button))
+            surface.movePointer(key, to: CGPoint(x: point.x + 30, y: point.y))
+            XCTAssertTrue(snapshot.pressedButtons.contains(button))
+            XCTAssertGreaterThan(button == .l3 ? snapshot.leftStickX : snapshot.rightStickX, 0)
+            surface.endPointer(key, timestamp: 1.3, cancelled: true)
+            XCTAssertEqual(snapshot, .init())
+            surface.beginPointer(key, at: point, timestamp: 1.4)
+            XCTAssertFalse(snapshot.pressedButtons.contains(button))
+            surface.endPointer(key, timestamp: 1.5)
+            surface.cancelAll()
+            surface.beginPointer(key, at: point, timestamp: 1.6)
+            XCTAssertFalse(snapshot.pressedButtons.contains(button))
+            surface.cancelAll()
+        }
+    }
+
     func testVirtualLayoutDraftHistoryPersistenceAndMigration() throws {
         let name = "PSRC.LayoutTests.\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
@@ -210,7 +273,7 @@ final class PSRCStoreTests: XCTestCase {
         stream.unbindVirtualController()
     }
 
-    func testFusionTouchesKeepTheirOwnersAndAimReturnsToCenter() async throws {
+    func testFusionTouchesKeepTheirOwnersAndHoldAimUntilReleased() async throws {
         let surface = PSVirtualGamepadSurfaceView()
         surface.frame = CGRect(x: 0, y: 0, width: 852, height: 393)
         surface.mode = .fullGamepad
@@ -219,8 +282,12 @@ final class PSRCStoreTests: XCTestCase {
         surface.tapToClick = false
         surface.setNeedsLayout()
         surface.layoutIfNeeded()
+        let controller = PSRCControllerStore()
         var snapshot = PSControllerInputSnapshot()
-        surface.onInput = { snapshot = $0 }
+        controller.onRawInput = { input, source, _ in
+            if source == 0 { snapshot = input }
+        }
+        surface.onInput = controller.applyVirtualInput
         let fingers = (0..<8).map { _ in NSObject() }
         func key(_ index: Int) -> ObjectIdentifier { ObjectIdentifier(fingers[index]) }
         func control(_ id: String) throws -> PSVirtualGamepadGeometry.Control {
@@ -239,8 +306,9 @@ final class PSRCStoreTests: XCTestCase {
         surface.beginPointer(key(2), at: right, timestamp: 1)
         XCTAssertEqual(snapshot.leftStickX, 0)
         XCTAssertEqual(snapshot.rightStickX, 0)
-        surface.movePointer(key(1), to: CGPoint(x: left.x + 42, y: left.y), timestamp: 1.016)
-        surface.movePointer(key(2), to: CGPoint(x: right.x + 8, y: right.y - 4), timestamp: 1.016)
+        let aim = CGPoint(x: right.x + 8, y: right.y - 4)
+        surface.movePointer(key(1), to: CGPoint(x: left.x + 42, y: left.y))
+        surface.movePointer(key(2), to: aim)
         XCTAssertEqual(snapshot.leftStickX, 1)
         XCTAssertGreaterThan(snapshot.rightStickX, 0)
         XCTAssertGreaterThan(snapshot.rightStickY, 0)
@@ -251,23 +319,31 @@ final class PSRCStoreTests: XCTestCase {
         let padCenter = CGPoint(x: pad.midX, y: pad.midY)
         surface.beginPointer(key(5), at: padCenter, timestamp: 1.017)
         surface.beginPointer(key(6), at: padCenter, timestamp: 1.017)
-        surface.movePointer(key(5), to: CGPoint(x: pad.midX - 15, y: pad.midY), timestamp: 1.018)
-        surface.movePointer(key(6), to: CGPoint(x: pad.midX + 15, y: pad.midY), timestamp: 1.018)
+        surface.movePointer(key(5), to: CGPoint(x: pad.midX - 15, y: pad.midY))
+        surface.movePointer(key(6), to: CGPoint(x: pad.midX + 15, y: pad.midY))
         surface.beginPointer(key(7), at: CGPoint(x: surface.bounds.midX, y: right.y), timestamp: 1.017)
-        surface.movePointer(key(0), to: right, timestamp: 1.018)
+        surface.movePointer(key(0), to: right)
         surface.endPointer(key(0), timestamp: 1.019)
         XCTAssertEqual(snapshot.pressedButtons, [.r2])
         XCTAssertEqual(snapshot.touches.count, 1)
-        try await Task.sleep(for: .milliseconds(80))
-        XCTAssertEqual(snapshot.rightStickX, 0)
-        XCTAssertEqual(snapshot.rightStickY, 0)
+        try await Task.sleep(for: .milliseconds(120))
+        controller.refreshRawInput()
+        XCTAssertEqual(snapshot.rightStickX, 8.0 / 42, accuracy: 0.001)
+        XCTAssertEqual(snapshot.rightStickY, 4.0 / 42, accuracy: 0.001)
+        surface.movePointer(key(2), to: aim)
+        XCTAssertEqual(snapshot.rightStickX, 8.0 / 42, accuracy: 0.001)
         XCTAssertEqual(snapshot.leftStickX, 1)
         XCTAssertEqual(snapshot.pressedButtons, [.r2])
         XCTAssertEqual(snapshot.touches.count, 1)
 
+        surface.movePointer(key(2), to: right)
+        XCTAssertEqual(snapshot.rightStickX, 0)
+        XCTAssertEqual(snapshot.rightStickY, 0)
+        surface.movePointer(key(2), to: CGPoint(x: right.x - 42, y: right.y))
+        XCTAssertEqual(snapshot.rightStickX, -1)
         surface.endPointer(key(2), timestamp: 1.1)
-        surface.movePointer(key(3), to: CGPoint(x: right.x - 20, y: right.y), timestamp: 1.12)
-        surface.movePointer(key(7), to: right, timestamp: 1.12)
+        surface.movePointer(key(3), to: CGPoint(x: right.x - 20, y: right.y))
+        surface.movePointer(key(7), to: right)
         XCTAssertEqual(snapshot.rightStickX, 0)
         surface.style = .dualSense
         surface.setNeedsLayout()
@@ -307,13 +383,13 @@ final class PSRCStoreTests: XCTestCase {
         tap(at: 2.5)
         XCTAssertEqual(snapshot, .init())
         surface.beginPointer(key, at: center, timestamp: 2.65)
-        surface.movePointer(key, to: CGPoint(x: center.x + 3, y: center.y), timestamp: 2.66)
+        surface.movePointer(key, to: CGPoint(x: center.x + 3, y: center.y))
         XCTAssertTrue(snapshot.touches.isEmpty)
-        surface.movePointer(key, to: CGPoint(x: center.x + 12, y: center.y), timestamp: 2.67)
+        surface.movePointer(key, to: CGPoint(x: center.x + 12, y: center.y))
         let start = try XCTUnwrap(snapshot.touches.first)
         XCTAssertEqual(start.x, 0.5)
         XCTAssertEqual(start.y, 0.5)
-        surface.movePointer(key, to: CGPoint(x: center.x + 50, y: center.y - 26), timestamp: 2.68)
+        surface.movePointer(key, to: CGPoint(x: center.x + 50, y: center.y - 26))
         let moved = try XCTUnwrap(snapshot.touches.first)
         XCTAssertEqual(moved.id, start.id)
         XCTAssertGreaterThan(moved.x, start.x)
@@ -331,16 +407,22 @@ final class PSRCStoreTests: XCTestCase {
     func testAutomaticConnectionUsesSavedAddressAndKeepsExplicitPSN() {
         var host = PSConsoleHost.candidate(name: "PS5", address: "10.0.0.116", model: .ps5)
         host.psnDUID = String(repeating: "ab", count: 32)
+        // 活跃局域网优先走直连
+        host.lanAddress = "10.0.0.116"
+        host.lastSeenAt = Date()
+        XCTAssertFalse(PSStreamConnectionRoute.automatic.usesPSN(for: host, psnAvailable: true))
         host.lastSeenAt = .distantPast
-        XCTAssertFalse(PSStreamConnectionRoute.automatic.usesPSN(for: host))
+        XCTAssertTrue(PSStreamConnectionRoute.automatic.usesPSN(for: host, psnAvailable: true))
+        XCTAssertFalse(PSStreamConnectionRoute.automatic.usesPSN(for: host, psnAvailable: false))
         XCTAssertTrue(PSStreamConnectionRoute.psn.usesPSN(for: host))
         XCTAssertFalse(PSStreamConnectionRoute.direct.usesPSN(for: host))
+        // 配置公网/域名直连地址时，即使离开局域网仍优先走直连
         host.ipAddress = ""
         host.directAddresses = ["  ", " ps5.example.test\n"]
         XCTAssertEqual(host.preferredDirectAddress, "ps5.example.test")
-        XCTAssertFalse(PSStreamConnectionRoute.automatic.usesPSN(for: host))
+        XCTAssertFalse(PSStreamConnectionRoute.automatic.usesPSN(for: host, psnAvailable: true))
         host.directAddresses = []
-        XCTAssertTrue(PSStreamConnectionRoute.automatic.usesPSN(for: host))
+        XCTAssertTrue(PSStreamConnectionRoute.automatic.usesPSN(for: host, psnAvailable: true))
     }
 
     func testNativePSNConfigurationUsesPrimaryPS4AndRequiresMatchingAccount() throws {
@@ -354,12 +436,16 @@ final class PSRCStoreTests: XCTestCase {
         host.isRegistered = true; host.credentialReference = reference; host.pairingAccountID = "AQAAAAAAAAA="
         let authorization = PSRemotePairingAuthorization(accountID: "AQAAAAAAAAA=", accessToken: "fixture")
         func configuration(_ remote: PSRemotePairingAuthorization?) throws -> PSNativeSessionConfiguration {
-            try bridge.nativeSessionConfiguration(host: host, video: .defaults(for: .ps5), audio: .init(), remote: remote)
+            var video = PSVideoTargetConfig.defaults(for: .ps5)
+            video.bitrateMbps = 200
+            return try bridge.nativeSessionConfiguration(host: host, video: video, audio: .init(), remote: remote)
         }
         XCTAssertTrue(host.hasPSNRoute)
         let ps4 = try configuration(authorization)
         XCTAssertEqual(ps4.profile, "ps4V10")
         XCTAssertEqual(ps4.video.codec, "h264")
+        XCTAssertEqual(ps4.video.bitrateKbps, 200_000)
+        XCTAssertEqual(try configuration(nil).video.bitrateKbps, 200_000)
         XCTAssertNil(try XCTUnwrap(ps4.remote).device)
         XCTAssertEqual(ps4.remote?.accountId, host.pairingAccountID)
         XCTAssertThrowsError(try configuration(.init(accountID: "AgAAAAAAAAA=", accessToken: "other-account")))
@@ -572,7 +658,7 @@ final class PSRCStoreTests: XCTestCase {
         }
         await store.consume(.status(status(), .init(), .init()))
         XCTAssertEqual(store.state, .connecting(hostName: "PS5"))
-        XCTAssertEqual(store.telemetry.fps, 0)
+        XCTAssertNil(store.telemetry.fps)
         await store.consume(.status(status(pin: false), .init(), .init()))
         XCTAssertEqual(store.state, .loginPinRequired(hostName: "PS5"))
         XCTAssertNil(store.loginPinErrorKey)
@@ -590,6 +676,64 @@ final class PSRCStoreTests: XCTestCase {
         XCTAssertTrue(store.isStreaming)
         await store.consume(.status(status(paused: true), .init(), .init()))
         XCTAssertFalse(store.isStreaming)
+    }
+
+    func testLiveMetricWindowsAndContentAcrossStallAndGeneration() async throws {
+        let store = PSRCStreamStore()
+        store.activeHost = .candidate(name: "Fixture", address: "127.0.0.1", model: .ps5)
+        let second: UInt64 = 1_000_000_000
+        func status(_ tick: UInt64, received: UInt64, lost: UInt64) -> PSNativeSessionStatus {
+            .init(snapshot: nativeStreamingStatus().snapshot, loginPinRequested: nil, paused: false,
+                  displayProhibited: false, route: "direct", rttMs: 12, bitrateKbps: 0, receivedPackets: received,
+                  lostPackets: lost, recoveredUnits: 3, lostFrames: 4, queueDropped: 1, clockNs: tick * second,
+                  protocolDropped: 2, probeStatus: "measured", probeSamples: 8,
+                  videoBytes: tick * 3_000_000, videoFrames: tick * 61)
+        }
+        var media = PSMediaStatistics.Snapshot()
+        for tick: UInt64 in 1...6 {
+            media.decoded = tick * 60; media.submitted = tick * 59; media.presented = tick * 57
+            await store.consume(.status(status(tick, received: 10_000 + 198 * tick, lost: 400 + 2 * tick), media, .init()))
+            if tick == 1 { XCTAssertNil(store.telemetry.fps); XCTAssertNil(store.telemetry.packetLossPercent) }
+        }
+        let sample = store.telemetry
+        XCTAssertEqual([sample.assembledFPS, sample.decodedFPS, sample.submittedPerSecond, sample.fps], [61, 60, 59, 57])
+        XCTAssertEqual(sample.bitrateMbps, 24)
+        XCTAssertEqual(sample.rttMs, 12)
+        XCTAssertEqual(sample.receivedInWindow, 990)
+        XCTAssertEqual(sample.lostInWindow, 10)
+        XCTAssertEqual(sample.packetLossPercent, 1)
+        let content = store.metricContent(at: 6 * second)
+        XCTAssertTrue(content.hudCompact.contains("57 FPS"))
+        XCTAssertTrue(content.hudLoss.contains("1.0%"))
+        XCTAssertEqual(content.rows.first { $0.id == "stream.stats.loss_window" }?.value, "1.0%")
+        XCTAssertEqual(Set(content.rows.map(\.id)).count, content.rows.count)
+        XCTAssertEqual(store.metricContent(at: 10 * second).hudCompact, psLocalizedString("stream.stats.stale"))
+
+        var settings = PSAudioNetworkSettings()
+        settings.avMode = .audioOnly
+        let audioOnly = PSStreamMetricContent(sample: sample, milestones: .init(), now: 6 * second,
+                                              host: "PS5", target: .defaults(for: .ps5), audioSettings: settings, displayProhibited: false)
+        XCTAssertFalse(audioOnly.rows.contains { $0.id == "stream.stats.frame_rates" })
+        XCTAssertTrue(audioOnly.rows.contains { $0.id == "stream.stats.audio_queue" })
+
+        await store.consume(.status(status(5, received: 0, lost: 0), media, .init()))
+        XCTAssertEqual(store.telemetry, sample)
+        await store.consume(.status(status(7, received: 12_000, lost: 412), media, .init()))
+        XCTAssertEqual(store.telemetry.fps, 0)
+        await store.consume(.status(status(8, received: 1, lost: 0), media, .init()))
+        XCTAssertNil(store.telemetry.packetLossPercent)
+        XCTAssertNil(store.telemetry.fps)
+        await store.consume(.generation(2))
+        XCTAssertNil(store.telemetry.sampledAtNs)
+        var fallback = status(9, received: 10, lost: 0)
+        fallback.probeStatus = "fallback"; fallback.probeSamples = 0
+        await store.consume(.status(fallback, media, .init()))
+        XCTAssertNil(store.telemetry.rttMs)
+        XCTAssertNil(store.telemetry.fps)
+        await store.consume(.status(status(10, received: 11, lost: 0), media, .init()))
+        XCTAssertEqual(store.telemetry.packetLossPercent, 0)
+        await store.consume(.status(status(15, received: 50, lost: 0), media, .init()))
+        XCTAssertNil(store.telemetry.fps)
     }
 
     func testPSNAutomaticIdentityPersistenceDuplicateCallbackAndDeviceFailure() async throws {
@@ -818,6 +962,25 @@ final class PSRCStoreTests: XCTestCase {
 
     // MARK: - 设置跨分组搜索目录与配置 JSON 导入导出
 
+    func testVideoBitrateBoundsAcrossTargetsAndImports() throws {
+        XCTAssertEqual(PSVideoTargetConfig.bitrateRangeMbps, 5...200)
+        for target in PSStreamTargetProfile.allCases {
+            var video = PSVideoTargetConfig.defaults(for: target)
+            let cases = [(3.0, 5.0), (127.5, 127.5), (200.0, 200.0), (250.0, 200.0)]
+            for (requested, expected) in cases {
+                video.bitrateMbps = requested
+                XCTAssertEqual(video.bitrateMbps, expected)
+
+                let saved = try JSONEncoder().encode(video)
+                var imported = try XCTUnwrap(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+                XCTAssertEqual(imported["bitrateMbps"] as? Double, expected)
+                imported["bitrateMbps"] = requested
+                let data = try JSONSerialization.data(withJSONObject: imported)
+                XCTAssertEqual(try JSONDecoder().decode(PSVideoTargetConfig.self, from: data).bitrateMbps, expected)
+            }
+        }
+    }
+
     func testVideoDebandProfilesRoundTripAndLegacyDefaults() throws {
         let suite = "PSRC.DebandSettings.\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -1010,6 +1173,135 @@ final class PSRCStoreTests: XCTestCase {
         XCTAssertEqual(PSRCHostStore.maskedName("Living Room PS5", model: .ps5, enabled: true), "PS5")
         XCTAssertEqual(PSRCHostStore.maskedName("Living Room PS5", model: .ps5, enabled: false), "Living Room PS5")
         XCTAssertNotEqual(PSRCHostStore.maskedAccountName("PlayerOne", enabled: true), "PlayerOne")
+    }
+
+    func testVideoTargetSelectionAcrossPS5PS4AndLocalScenarios() async throws {
+        var ps5 = PSConsoleHost.candidate(name: "Living Room PS5", address: "192.168.1.20", model: .ps5)
+        ps5.isRegistered = true
+        ps5.credentialReference = "cred-ps5"
+        ps5.lanAddress = "192.168.1.20"
+        ps5.directAddresses = ["192.168.1.20", "203.0.113.10"]
+        ps5.psnDUID = String(repeating: "aa", count: 32)
+        ps5.psnRemotePlayEnabled = true
+        ps5.lastSeenAt = Date()
+
+        // 活跃局域网 PS5 → .local；显式选 PSN 或公网直连 → .ps5
+        XCTAssertEqual(ps5.videoTarget(for: .automatic, psnAvailable: true), .local)
+        XCTAssertEqual(ps5.videoTarget(for: .psn, psnAvailable: true), .ps5)
+        XCTAssertEqual(ps5.videoTarget(for: .direct, directAddress: "203.0.113.10", psnAvailable: true), .ps5)
+        XCTAssertEqual(ps5.videoTarget(for: .direct, directAddress: "192.168.1.20", psnAvailable: true), .local)
+
+        // 离开局域网（DDP 超过 90 秒过期）且有公网直连地址：自动路由保留直连，公网地址命中 .ps5
+        ps5.lastSeenAt = .distantPast
+        XCTAssertFalse(PSStreamConnectionRoute.automatic.usesPSN(for: ps5, psnAvailable: true))
+        XCTAssertEqual(ps5.resolvedDirectAddress(preferLAN: false), "203.0.113.10")
+        XCTAssertEqual(ps5.videoTarget(for: .automatic, psnAvailable: true), .ps5)
+
+        // 离开局域网且仅剩私有 IP 时：有 PSN 账号自动切 PSN → .ps5；无 PSN 账号走局域网 IP → .local
+        ps5.directAddresses = ["192.168.1.20"]
+        XCTAssertTrue(PSStreamConnectionRoute.automatic.usesPSN(for: ps5, psnAvailable: true))
+        XCTAssertEqual(ps5.videoTarget(for: .automatic, psnAvailable: true), .ps5)
+        XCTAssertFalse(PSStreamConnectionRoute.automatic.usesPSN(for: ps5, psnAvailable: false))
+        XCTAssertEqual(ps5.videoTarget(for: .automatic, psnAvailable: false), .local)
+
+        // PS4 局域网同样命中 .local（不再错误降级到 .ps4），远程 PSN 或公网直连命中 .ps4
+        var ps4 = PSConsoleHost.candidate(name: "Bedroom PS4", address: "10.0.0.18", model: .ps4Pro)
+        ps4.isRegistered = true
+        ps4.credentialReference = "cred-ps4"
+        ps4.lanAddress = "10.0.0.18"
+        ps4.directAddresses = ["10.0.0.18"]
+        ps4.pairingAccountID = "AQAAAAAAAAA="
+        ps4.psnRemotePlayEnabled = true
+        ps4.lastSeenAt = Date()
+        XCTAssertEqual(ps4.videoTarget(for: .automatic, psnAvailable: true), .local)
+        XCTAssertEqual(ps4.videoTarget(for: .psn, psnAvailable: true), .ps4)
+        XCTAssertEqual(ps4.videoTarget(for: .direct, directAddress: "198.51.100.8", psnAvailable: true), .ps4)
+        ps4.lastSeenAt = .distantPast
+        XCTAssertEqual(ps4.videoTarget(for: .automatic, psnAvailable: false), .local)
+        XCTAssertEqual(ps4.videoTarget(for: .automatic, psnAvailable: true), .ps4)
+
+        // 启动会话后 activeVideoTarget 与真实所选画质档案一致
+        let streamStore = PSRCStreamStore(bridge: LocalPreviewPSRCBridge(simulatedLatencyMs: 0))
+        await streamStore.startSession(
+            for: ps4,
+            videoConfig: PSVideoTargetConfig.defaults(for: .local),
+            audioConfig: PSAudioNetworkSettings(),
+            preferredTouchMode: .hidden,
+            connectionRoute: .direct,
+            videoTarget: .local
+        )
+        XCTAssertEqual(streamStore.activeVideoTarget, .local)
+        await streamStore.disconnect(putToSleep: false)
+    }
+
+    func testAutoConnectSelectionLANDiscoveryPersistenceAndSettingsValidity() async throws {
+        let suite = "PSRC.ConfigValidity.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        // startupTab = .remote 在持久化与 JSON 导入导出中保持有效
+        let settings = PSRCSettingsStore(defaults: defaults)
+        settings.general.startupTab = .remote
+        let reloadedSettings = PSRCSettingsStore(defaults: defaults)
+        XCTAssertEqual(reloadedSettings.general.startupTab, .remote)
+        let exported = reloadedSettings.exportSettingsJSON()
+        reloadedSettings.general.startupTab = .hosts
+        try reloadedSettings.importSettingsJSON(exported)
+        XCTAssertEqual(reloadedSettings.general.startupTab, .remote)
+
+        // LAN 发现开关持久化与关闭后清空候选
+        let vault = PSRCSecureVault(service: "PSRC.ConfigValidity.\(UUID().uuidString)")
+        let hostStore = PSRCHostStore(
+            bridge: LocalPreviewPSRCBridge(simulatedLatencyMs: 0),
+            accountStore: PSNAccountStore(vault: vault),
+            defaults: defaults,
+            vault: vault
+        )
+        XCTAssertTrue(hostStore.isLANDiscoveryEnabled)
+        await hostStore.loadInitialIfNeeded()
+        XCTAssertFalse(hostStore.lanDiscoveryCandidates.isEmpty)
+        hostStore.isLANDiscoveryEnabled = false
+        XCTAssertTrue(hostStore.lanDiscoveryCandidates.isEmpty)
+        let reloadedHosts = PSRCHostStore(
+            bridge: LocalPreviewPSRCBridge(simulatedLatencyMs: 0),
+            accountStore: PSNAccountStore(vault: vault),
+            defaults: defaults,
+            vault: vault
+        )
+        XCTAssertFalse(reloadedHosts.isLANDiscoveryEnabled)
+
+        // 隐藏主机清空 autoConnect，clearAutoConnect() 清除全部自动连接标记
+        var psnOnly = PSConsoleHost.candidate(name: "Remote PS5", address: "", model: .ps5)
+        psnOnly.isRegistered = true
+        psnOnly.credentialReference = "cred-remote"
+        psnOnly.psnDUID = String(repeating: "bb", count: 32)
+        psnOnly.psnRemotePlayEnabled = true
+        psnOnly.autoConnect = true
+        var lanHost = PSConsoleHost.candidate(name: "LAN PS5", address: "192.168.1.30", model: .ps5)
+        lanHost.isRegistered = true
+        lanHost.credentialReference = "cred-lan"
+        lanHost.lanAddress = "192.168.1.30"
+        lanHost.directAddresses = ["192.168.1.30", "203.0.113.30"]
+        reloadedHosts.hosts = [psnOnly, lanHost]
+        // 无 PSN 登录时，仅 PSN 路由的主机不会被选为自动连接目标
+        XCTAssertNil(reloadedHosts.autoConnectCandidate)
+
+        reloadedHosts.setAutoConnect(true, for: lanHost.id)
+        XCTAssertEqual(reloadedHosts.autoConnectCandidate?.id, lanHost.id)
+        reloadedHosts.hideHost(id: lanHost.id)
+        XCTAssertNil(reloadedHosts.autoConnectCandidate)
+        reloadedHosts.unhideHost(id: lanHost.id)
+        XCTAssertNil(reloadedHosts.autoConnectCandidate)
+
+        reloadedHosts.setAutoConnect(true, for: lanHost.id)
+        reloadedHosts.clearAutoConnect()
+        XCTAssertNil(reloadedHosts.autoConnectCandidate)
+
+        // 手动指定非局域网地址后标记锁定，防止后续 LAN 地址覆盖
+        reloadedHosts.setPreferredDirectAddress("203.0.113.30", for: lanHost.id)
+        XCTAssertTrue(reloadedHosts.hosts[1].isDirectAddressLocked)
+        reloadedHosts.setPreferredDirectAddress("192.168.1.30", for: lanHost.id)
+        XCTAssertFalse(reloadedHosts.hosts[1].isDirectAddressLocked)
     }
 }
 

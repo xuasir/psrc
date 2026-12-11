@@ -106,6 +106,11 @@ enum SettingsSearchCatalog: Sendable {
             keywords: ["metal", "metalfx", "upscale", "sharp", "aspect", "缩放", "比例", "锐化", "渲染"]
         ),
         SettingsSearchEntry(
+            id: "video-frame-generation", route: .video,
+            titleKey: "settings.video.frame_generation", subtitleKey: "settings.video.generation_hint",
+            keywords: ["frame generation", "interpolation", "ProMotion", "120Hz", "帧生成", "插帧", "前瞻"]
+        ),
+        SettingsSearchEntry(
             id: "video-deband",
             route: .video,
             titleKey: "settings.video.deband",
@@ -138,7 +143,7 @@ enum SettingsSearchCatalog: Sendable {
             route: .diagnostics,
             titleKey: "settings.diagnostics.logs_section",
             subtitleKey: "settings.route.diagnostics.subtitle",
-            keywords: ["log", "verbose", "sanitize", "videotoolbox", "corehaptics", "诊断", "日志", "脱敏", "硬件"]
+            keywords: ["trace", "history", "capture", "export", "历史", "录制", "导出", "log", "verbose", "sanitize", "videotoolbox", "corehaptics", "诊断", "日志", "脱敏", "硬件"]
         ),
         SettingsSearchEntry(
             id: "about-version",
@@ -174,7 +179,7 @@ private struct PSRCSettingsSnapshot: Codable, Sendable {
 @MainActor
 @Observable
 final class PSRCSettingsStore {
-    private static let storageKey = "com.xuasir.psrc.ios.settings.v2"
+    nonisolated static let storageKey = "com.xuasir.psrc.ios.settings.v2"
     private let defaults: UserDefaults
 
     var general: PSGeneralSettings {
@@ -199,14 +204,15 @@ final class PSRCSettingsStore {
            !decoded.profiles.isEmpty {
             self.general = decoded.general
             self.profiles = decoded.profiles
-            self.activeProfileID = decoded.activeProfileID
+            self.activeProfileID = decoded.profiles.contains(where: { $0.id == decoded.activeProfileID })
+                ? decoded.activeProfileID
+                : decoded.profiles[0].id
         } else {
             let defaultProfile = Self.makeDefaultProfile()
             self.general = PSGeneralSettings()
             self.profiles = [defaultProfile]
             self.activeProfileID = defaultProfile.id
         }
-        if general.startupTab == .remote { general.startupTab = .hosts }
         applyRuntimePreferences()
     }
 
@@ -322,9 +328,7 @@ final class PSRCSettingsStore {
         guard !decoded.profiles.isEmpty else {
             throw NSError(domain: "PSRCSettingsStore", code: 2)
         }
-        var migrated = decoded.general
-        if migrated.startupTab == .remote { migrated.startupTab = .hosts }
-        general = migrated
+        general = decoded.general
         profiles = decoded.profiles
         activeProfileID = decoded.profiles.contains(where: { $0.id == decoded.activeProfileID })
             ? decoded.activeProfileID
@@ -332,6 +336,10 @@ final class PSRCSettingsStore {
     }
 
     private func applyRuntimePreferences() {
+        if defaults === UserDefaults.standard {
+            PSTrace.writer.setProfile(general.recordingProfile)
+            PSTrace.writer.setLightweight(general.traceLightweight ?? false)
+        }
         switch general.language {
         case .system:
             PSLocalizationRuntime.shared.setLanguageCode(nil)
@@ -340,7 +348,6 @@ final class PSRCSettingsStore {
         case .en:
             PSLocalizationRuntime.shared.setLanguageCode("en")
         }
-        UIApplication.shared.isIdleTimerDisabled = general.keepScreenAwake
     }
 
     private func persist() {

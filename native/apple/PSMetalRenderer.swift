@@ -17,17 +17,16 @@ final class PSMetalRenderer: @unchecked Sendable {
         var toneMapping: PSHDRToneMappingMode = .automatic
         var headroom: Float = 1
         var deband: PSVideoDebandMode = .off
+#if os(iOS)
+        var frameGeneration = PSFrameInterpolator.Options()
+#endif
+        var usesEDR: Bool { toneMapping == .automatic && headroom > 1 }
     }
-    /// 主线程配置表面后，将同一份参数快照交给渲染队列。
-    private struct DrawState: @unchecked Sendable {
-        let layer: CAMetalLayer
-        let frame: PSDecodedVideoFrame?
-        let settings: Settings
-        let generation: UInt64
-        let renderEpoch: UInt64
-        let isCandidate: Bool
+    private enum DrawRequest: @unchecked Sendable {
+        case configureLayer
+        case draw(CAMetalLayer, epoch: UInt64)
     }
-    private final class Resources: @unchecked Sendable {
+    fileprivate final class Resources: @unchecked Sendable {
         let frame: PSDecodedVideoFrame
         let y: CVMetalTexture
         let uv: CVMetalTexture
@@ -49,12 +48,7 @@ final class PSMetalRenderer: @unchecked Sendable {
     }
 #endif
     let device: any MTLDevice
-    private struct Debanding {
-        let size: SIMD4<Int>
-        let luma: any MTLTexture
-        let chroma: any MTLTexture
-    }
-    private var debanding: Debanding?
+    private var debanding: PSVideoDebandPlanes?
     private let commands: any MTLCommandQueue
     private let debandPipeline: any MTLComputePipelineState
     private let videoPipeline: any MTLRenderPipelineState
@@ -70,8 +64,9 @@ final class PSMetalRenderer: @unchecked Sendable {
     private var generation: UInt64 = 0
     private var newestSequence: UInt64 = 0
     private var settings = Settings()
-    private var scheduled = false
-    private var gpuBusy = false
+    // 从调度、取得 drawable 到 GPU 完成共用一个位置。
+    private var drawing = false
+    private var needsLayerConfiguration = false
     private var stopped = false
     private var acceptsFrames = true
     private var needsRedraw = true
@@ -81,7 +76,67 @@ final class PSMetalRenderer: @unchecked Sendable {
     private var lastPresentedGeneration: UInt64?
     private var lastSubmitNs: UInt64 = 0
 #if canImport(MetalFX)
-    private var scaling: Scaling?
+    private(set) var scalerCreations = 0
+    private var scalers: [Scaling] = []
+#endif
+#if os(iOS)
+    private var interpolator: PSFrameInterpolator?
+    private var displayClock = PSFrameDisplayClock()
+    private var unavailableSource: PSFrameInterpolator.Source?
+    private var decodedFPS: Int?
+    private var cadenceLimited = false
+    private var unsupportedCadenceTicks = 0
+    private var requestedGenerationDisplayFPS: Int? {
+        let fps = decodedFPS ?? settings.frameGeneration.requestedFPS
+        return settings.frameGeneration.enabled && unavailableSource == nil && (fps == 30 || fps == 60) && displayClock.maximumFPS >= fps * 2 ? fps * 2 : nil
+    }
+    private var activeGenerationDisplayFPS: Int? {
+        cadenceLimited ? nil : requestedGenerationDisplayFPS
+    }
+    var preferredDisplayFPS: Int? { lock.withLock { requestedGenerationDisplayFPS } }
+    var preferredViewportFrameRateRange: CAFrameRateRange {
+        lock.withLock {
+            if let generationFPS = requestedGenerationDisplayFPS {
+                let hz = Float(generationFPS)
+                return CAFrameRateRange(minimum: hz, maximum: hz, preferred: hz)
+            }
+            let maxFPS = max(30, displayClock.maximumFPS > 0 ? displayClock.maximumFPS : 60)
+            let sourceFPS = decodedFPS ?? settings.frameGeneration.requestedFPS
+            let target = min(maxFPS, max(30, sourceFPS > 0 ? sourceFPS : 60))
+            // 60 FPS 源关闭帧生成时下限锁在 60 Hz，避免 ProMotion 跌回 30 Hz 或双缓冲错拍对半掉帧。
+            let minimum = Float(target)
+            let maximum = Float(max(target, min(120, maxFPS)))
+            return CAFrameRateRange(minimum: minimum, maximum: maximum, preferred: minimum)
+        }
+    }
+    func updateDisplayClock(_ clock: PSFrameDisplayClock) {
+        lock.withLock {
+            let previousActive = activeGenerationDisplayFPS
+            displayClock = clock
+            // ProMotion 切频过渡允许数帧缓冲；低电量或温控持续限频时自动回退最新原帧直通，恢复后重新激活。
+            if let target = requestedGenerationDisplayFPS, clock.interval > 0 {
+                if clock.supportsCadence(target) {
+                    unsupportedCadenceTicks = 0
+                    cadenceLimited = false
+                } else {
+                    unsupportedCadenceTicks += 1
+                    if unsupportedCadenceTicks >= 12 { cadenceLimited = true }
+                }
+            } else {
+                unsupportedCadenceTicks = 0
+                cadenceLimited = false
+            }
+            if previousActive != activeGenerationDisplayFPS {
+                candidate = interpolator?.latest ?? candidate
+                advanceRenderEpoch()
+                if cadenceLimited {
+                    statistics.update { $0.generationLastSkip = PSFrameInterpolator.Skip.displayRate.rawValue }
+                }
+                needsLayerConfiguration = true
+                needsRedraw = true
+            }
+        }
+    }
 #endif
     private let statistics: PSMediaStatistics
     private let failure: @Sendable (UInt64, Error) -> Void
@@ -119,39 +174,140 @@ final class PSMetalRenderer: @unchecked Sendable {
     }
     @MainActor func attach(_ layer: CAMetalLayer) {
         layer.device = device; layer.pixelFormat = .rgba16Float; layer.framebufferOnly = true
-        layer.maximumDrawableCount = 2; layer.allowsNextDrawableTimeout = true; layer.presentsWithTransaction = false
-        lock.withLock { self.layer = layer; stopped = false; needsRedraw = true; renderEpoch &+= 1 }
-        configureLayer(layer, settings: lock.withLock { settings })
+#if os(iOS)
+        layer.maximumDrawableCount = 3
+#else
+        layer.maximumDrawableCount = 2
+#endif
+        layer.allowsNextDrawableTimeout = true; layer.presentsWithTransaction = false
+        lock.withLock {
+            self.layer = layer; stopped = false; needsLayerConfiguration = true
+            needsRedraw = true; advanceRenderEpoch()
+        }
+        requestDraw()
     }
     @MainActor func configure(_ settings: Settings) {
-        lock.withLock {
-            if self.settings != settings { self.settings = settings; renderEpoch &+= 1 }
+        let changed = lock.withLock {
+            guard self.settings != settings else { return false }
+            let old = self.settings
+            if old.displayP3 != settings.displayP3 || old.usesEDR != settings.usesEDR {
+                needsLayerConfiguration = true
+            }
+#if os(iOS)
+            let oldActiveFPS = activeGenerationDisplayFPS
+            let fgStructural = old.frameGeneration.enabled != settings.frameGeneration.enabled
+                || (settings.frameGeneration.enabled && old.frameGeneration.pacing != settings.frameGeneration.pacing)
+            self.settings = settings
+            if fgStructural {
+                candidate = interpolator?.latest ?? candidate
+                cadenceLimited = false; unsupportedCadenceTicks = 0
+                advanceRenderEpoch()
+            } else if old.frameGeneration != settings.frameGeneration {
+                interpolator?.updateOptions(settings.frameGeneration)
+                statistics.update {
+                    $0.generationPreference = settings.frameGeneration.enabled ? settings.frameGeneration.resolution.rawValue : nil
+                }
+            }
+            if oldActiveFPS != activeGenerationDisplayFPS || old.frameGeneration.enabled != settings.frameGeneration.enabled {
+                needsLayerConfiguration = true
+            }
+#else
+            self.settings = settings
+#endif
+            needsRedraw = true
+            return true
         }
-        // 表面色域与着色参数在下一次 GPU 提交一起生效，等待当前在途帧完成。
-        requestDraw(force: true)
+        if changed { requestDraw() }
     }
-    @MainActor private func configureLayer(_ layer: CAMetalLayer, settings: Settings) {
-        dispatchPrecondition(condition: .onQueue(.main))
-        layer.colorspace = CGColorSpace(name: settings.displayP3 ? CGColorSpace.extendedLinearDisplayP3 : CGColorSpace.extendedLinearSRGB)
-        layer.wantsExtendedDynamicRangeContent = settings.toneMapping == .automatic && settings.headroom > 1
+    @MainActor private func configureLayer() {
+        let (layer, settings, maxDrawables) = lock.withLock { () -> (CAMetalLayer?, Settings, Int) in
+            needsLayerConfiguration = false
+#if os(iOS)
+            // iOS 全屏实时呈现始终保持三缓冲，防止关闭帧生成后双缓冲跨 VSync 边界锁死半帧率。
+            let count = 3
+#else
+            let count = 2
+#endif
+            return (self.layer, self.settings, count)
+        }
+        if let layer {
+#if os(iOS)
+            layer.maximumDrawableCount = maxDrawables
+#endif
+            layer.colorspace = CGColorSpace(name: settings.displayP3 ? CGColorSpace.extendedLinearDisplayP3 : CGColorSpace.extendedLinearSRGB)
+            layer.wantsExtendedDynamicRangeContent = settings.usesEDR
+        }
+        lock.withLock { drawing = false }
+        requestDraw()
     }
     func enqueue(_ frame: PSDecodedVideoFrame) {
         lock.withLock {
             guard !stopped, acceptsFrames, frame.generation >= generation else { return }
             if frame.generation != generation {
                 generation = frame.generation; candidate = nil; retainedFrame = nil; newestSequence = 0
-                renderEpoch &+= 1
+                advanceRenderEpoch()
             }
             guard frame.sequence >= newestSequence else { return }
             newestSequence = frame.sequence
+#if os(iOS)
+            let frameFPS = frame.duration > 0 ? Int((1.0 / frame.duration).rounded()) : 0
+            if frameFPS == 30 || frameFPS == 60 { decodedFPS = frameFPS }
+            if enqueueForInterpolation(frame) { return }
+#endif
             if candidate != nil { statistics.update { $0.candidateReplaced += 1 } }
             candidate = frame
             needsRedraw = true
         }
         requestDraw()
     }
+#if os(iOS)
+    // 调用者持有渲染锁。CPU/GPU 故障仅撤销当前源的生成管线，保留最近原帧。
+    private func enqueueForInterpolation(_ frame: PSDecodedVideoFrame) -> Bool {
+        guard settings.frameGeneration.enabled, layer != nil else { return false }
+        let source = PSFrameInterpolator.Source(frame)
+        let priorFPS = activeGenerationDisplayFPS
+        if let unavailableSource, unavailableSource != source { self.unavailableSource = nil }
+        decodedFPS = source.fps
+        if priorFPS != activeGenerationDisplayFPS { needsLayerConfiguration = true }
+        if let interpolator, interpolator.source != source { advanceRenderEpoch() }
+        guard unavailableSource == nil else { return false }
+        guard activeGenerationDisplayFPS != nil else {
+            statistics.update { $0.generationLastSkip = PSFrameInterpolator.Skip.displayRate.rawValue }
+            return false
+        }
+        let engine = interpolator ?? PSFrameInterpolator(source: source, options: settings.frameGeneration,
+                                                         device: device, statistics: statistics)
+        interpolator = engine
+        candidate = nil
+        let sequence = frame.sequence
+        engine.enqueue(frame, settings: settings, now: CACurrentMediaTime(), clock: displayClock) { [weak self, weak engine] result in
+            guard let self, let engine else { return }
+            self.lock.withLock {
+                guard self.interpolator === engine else { return }
+                engine.completed(sequence: sequence, result: result, now: CACurrentMediaTime(), metalFX: self.settings.preset == .metalFX)
+                if engine.unavailable { self.fallBackToOriginal(engine) }
+            }
+            self.requestDraw()
+        }
+        return true
+    }
+
+    private func fallBackToOriginal(_ engine: PSFrameInterpolator) {
+        candidate = engine.latest
+        advanceRenderEpoch()
+        unavailableSource = engine.source
+        needsLayerConfiguration = true; needsRedraw = true
+        statistics.update { $0.generationLastSkip = PSFrameInterpolator.Skip.failure.rawValue }
+    }
+#endif
     func reset(generation: UInt64) {
-        lock.withLock { self.generation = generation; candidate = nil; retainedFrame = nil; newestSequence = 0; needsRedraw = true; renderEpoch &+= 1 }
+        lock.withLock {
+            self.generation = generation; candidate = nil; retainedFrame = nil; newestSequence = 0; needsRedraw = true
+#if os(iOS)
+            decodedFPS = nil; cadenceLimited = false; unsupportedCadenceTicks = 0
+#endif
+            advanceRenderEpoch()
+        }
         queue.async { [weak self] in
             guard let self else { return }
             self.clearProcessing()
@@ -159,7 +315,30 @@ final class PSMetalRenderer: @unchecked Sendable {
         }
         requestDraw()
     }
-    func setAcceptsFrames(_ enabled: Bool) { lock.withLock { acceptsFrames = enabled } }
+    func setAcceptsFrames(_ enabled: Bool) {
+        lock.withLock {
+            acceptsFrames = enabled
+#if os(iOS)
+            if !enabled, interpolator != nil {
+                candidate = nil; retainedFrame = nil; needsRedraw = true
+                advanceRenderEpoch()
+            }
+#endif
+        }
+    }
+    private func advanceRenderEpoch() {
+        renderEpoch &+= 1
+        statistics.beginRenderEpoch(renderEpoch)
+#if os(iOS)
+        interpolator = nil; unavailableSource = nil
+        statistics.update {
+            $0.generationLastSkip = nil
+            $0.generationMode = nil
+            $0.generationPreference = settings.frameGeneration.enabled ? settings.frameGeneration.resolution.rawValue : nil
+            $0.generationWorkWidth = nil; $0.generationWorkHeight = nil; $0.generatedMetalFXReduced = false
+        }
+#endif
+    }
     var scopeSnapshot: (generation: UInt64, renderEpoch: UInt64) { lock.withLock { (generation, renderEpoch) } }
     /// 迟到的 GPU/纹理失败携带提交代次；同一呈现代次只终结一次。
     func reportFailure(_ error: Error, generation: UInt64, renderEpoch: UInt64) {
@@ -174,12 +353,26 @@ final class PSMetalRenderer: @unchecked Sendable {
     func displayTick() { statistics.update { $0.displayTicks += 1 }; requestDraw() }
     func setCadenceSource(_ source: String) { statistics.update { $0.cadenceSource = source } }
     func detach() {
-        lock.withLock { layer = nil; candidate = nil; retainedFrame = nil; stopped = true; renderEpoch &+= 1 }
+        lock.withLock {
+            layer = nil; candidate = nil; retainedFrame = nil; stopped = true
+#if os(iOS)
+            decodedFPS = nil; cadenceLimited = false; unsupportedCadenceTicks = 0
+#endif
+            advanceRenderEpoch()
+        }
         queue.async { [weak self] in self?.clearProcessing() }
     }
     func requestDraw(force: Bool = false) {
-        let schedule = lock.withLock {
+        let request = lock.withLock { () -> DrawRequest? in
             if force { needsRedraw = true }
+            guard !drawing, !stopped, failedRenderEpoch != renderEpoch, let layer else { return nil }
+#if os(iOS)
+            if let interpolator, interpolator.pending {
+                guard needsLayerConfiguration || interpolator.isDue(now: CACurrentMediaTime()) else { return nil }
+                drawing = true
+                return needsLayerConfiguration ? .configureLayer : .draw(layer, epoch: renderEpoch)
+            }
+#endif
             let now = psrc_media_clock_ns()
             let expired = retainedFrame.map { frame in
                 Double(now - min(now, frame.firstReceiveNs)) / 1_000_000_000 > 1
@@ -188,118 +381,189 @@ final class PSMetalRenderer: @unchecked Sendable {
             let awaitingPresentation = retainedFrame.map { frame in
                 lastPresentedGeneration != generation && now - min(now, lastSubmitNs) >= UInt64(max(1.0 / 120, frame.duration) * 1_000_000_000)
             } ?? false
-            guard needsRedraw || candidate != nil || expired || awaitingPresentation else { return false }
-            guard !scheduled, !gpuBusy, !stopped, failedRenderEpoch != renderEpoch, layer != nil else { return false }
-            scheduled = true
-            return true
+            guard needsRedraw || candidate != nil || expired || awaitingPresentation else { return nil }
+            drawing = true
+            return needsLayerConfiguration ? .configureLayer : .draw(layer, epoch: renderEpoch)
         }
-        if schedule { Task { @MainActor [weak self] in self?.prepareDraw() } }
-    }
-    @MainActor private func prepareDraw() {
-        let state = lock.withLock { () -> DrawState? in
-            guard let layer, !stopped, !gpuBusy, failedRenderEpoch != renderEpoch else { return nil }
-            return DrawState(layer: layer, frame: candidate ?? retainedFrame, settings: settings,
-                             generation: generation, renderEpoch: renderEpoch, isCandidate: candidate != nil)
+        switch request {
+        case .configureLayer: Task { @MainActor [weak self] in self?.configureLayer() }
+        case .draw:
+            queue.async { [weak self] in
+                if case .draw(let layer, let epoch) = request { self?.draw(layer, epoch: epoch) }
+            }
+        case nil: break
         }
-        guard let state else { lock.withLock { scheduled = false }; return }
-        // UIView/NSView 所属图层由主线程配置；纹理与 GPU 提交继续沿渲染队列执行。
-        configureLayer(state.layer, settings: state.settings)
-        queue.async { [weak self] in self?.draw(state) }
     }
-    private func draw(_ state: DrawState) {
-        defer { lock.withLock { scheduled = false } }
-        let layer = state.layer, possibleFrame = state.frame, settings = state.settings
-        let generation = state.generation, renderEpoch = state.renderEpoch, isCandidate = state.isCandidate
+    private func draw(_ layer: CAMetalLayer, epoch renderEpoch: UInt64) {
+        var committed = false
+        var retryDraw = false
+        defer {
+            if !committed {
+                let shouldRetry = lock.withLock { drawing = false; return retryDraw || self.renderEpoch != renderEpoch }
+                if shouldRetry { requestDraw() }
+            }
+        }
         guard layer.drawableSize.width > 0, layer.drawableSize.height > 0 else { return }
+        let waitStart = psrc_media_clock_ns()
         guard let drawable = layer.nextDrawable() else { statistics.update { $0.drawableUnavailable += 1 }; return }
+        let drawableReady = psrc_media_clock_ns()
         guard let command = commands.makeCommandBuffer() else { return }
+        // 等待缓冲期间仍接收新帧；获得缓冲后才选帧，同时校验当前表面与代次。
+#if os(iOS)
+        var scheduled: PSFrameInterpolator.Ticket?
+#endif
+        let selection = lock.withLock { () -> (PSDecodedVideoFrame?, Settings, UInt64, Bool)? in
+            guard !stopped, self.renderEpoch == renderEpoch, self.layer === layer else { return nil }
+#if os(iOS)
+            if let interpolator, interpolator.pending {
+                guard let ticket = interpolator.take(now: CACurrentMediaTime(), clock: displayClock, settings: settings) else { return nil }
+                scheduled = ticket
+                needsRedraw = false
+                return (ticket.frame, settings, generation, false)
+            }
+#endif
+            let steadyCandidate = candidate != nil && lastPresentedGeneration == generation
+            needsRedraw = false
+            return (candidate ?? retainedFrame, settings, generation, steadyCandidate)
+        }
+        guard let (possibleFrame, settings, generation, steadyCandidate) = selection else { return }
         let now = psrc_media_clock_ns()
+        var linearInput: (any MTLTexture)?
+        var permitsScaler = true
+        var timed = false
+#if os(iOS)
+        linearInput = scheduled?.texture?.texture
+        permitsScaler = scheduled?.useMetalFX ?? true
+        timed = scheduled != nil
+#endif
         let frame = possibleFrame.flatMap { frame -> PSDecodedVideoFrame? in
             // 冷启动允许首个有效帧经过解码器预热，稳定播放约束最新候选延迟。
-            let firstFrame = lock.withLock { lastPresentedGeneration != generation }
-            let budget: UInt64 = isCandidate && !firstFrame ? 100_000_000 : 1_000_000_000
-            if now - min(now, frame.firstReceiveNs) > budget { statistics.update { $0.staleFrames += 1 }; return nil }
+            let budget: UInt64 = steadyCandidate ? 100_000_000 : 1_000_000_000
+            if !timed && now - min(now, frame.firstReceiveNs) > budget { statistics.update { $0.staleFrames += 1 }; return nil }
             return frame
         }
         do {
-            var resource: Resources?
-            var passes: UInt64 = 1
-            if let frame {
-                resource = try importFrame(frame)
-                var uniforms = PSVideoColor.uniforms(frame: frame, displayP3: settings.displayP3, headroom: settings.toneMapping == .sdr ? 1 : settings.headroom, sharpening: settings.sharpening, quality: settings.preset == .highQuality, deband: settings.deband)
-                if settings.deband != .off {
-                    try encodeDeband(command, resources: resource!, uniforms: uniforms)
-                    passes += 1
-                }
-                let source = SIMD2(CVPixelBufferGetWidth(frame.pixelBuffer), CVPixelBufferGetHeight(frame.pixelBuffer))
-                let target = SIMD2(drawable.texture.width, drawable.texture.height)
-                var usedScaler = false
-#if canImport(MetalFX)
-                if settings.preset == .metalFX, MTLFXSpatialScalerDescriptor.supportsDevice(device), let scaled = try scaling(source: source, target: target, hdr: frame.codec == "hevcHdr") {
-                    // 超分输入保留平滑后的颜色；锐化与抖动只在最终显示分辨率执行。
-                    var inputUniforms = uniforms
-                    inputUniforms.processing.z = 0; inputUniforms.deband.z = 0
-                    try encodeVideo(command, output: scaled.input, resources: resource!, uniforms: inputUniforms, sampler: linearSampler)
-                    scaled.scaler.colorTexture = scaled.input; scaled.scaler.outputTexture = scaled.output
-                    scaled.scaler.inputContentWidth = source.x; scaled.scaler.inputContentHeight = source.y
-                    scaled.scaler.encode(commandBuffer: command)
-                    uniforms.geometry = geometry(source: source, target: target, mode: settings.aspect)
-                    try encodeTexture(command, output: drawable.texture, input: scaled.output, uniforms: uniforms)
-                    resource?.processingTextures += [scaled.input, scaled.output]
-                    passes += 2
-                    usedScaler = true
-                }
-#endif
-                if !usedScaler {
-                    uniforms.geometry = geometry(source: source, target: target, mode: settings.aspect)
-                    try encodeVideo(command, output: drawable.texture, resources: resource!, uniforms: uniforms, sampler: settings.preset == .fast ? nearestSampler : linearSampler)
-                }
-            } else {
-                let descriptor = renderPass(drawable.texture)
-                guard let encoder = command.makeRenderCommandEncoder(descriptor: descriptor) else { throw PSMediaError.metalUnavailable }
-                encoder.endEncoding()
-            }
+            let encoded = try encodeFrame(frame, linearInput: linearInput, settings: settings, permitsScaler: permitsScaler,
+                                          command: command, output: drawable.texture)
             let accepted = lock.withLock { () -> Bool in
                 guard !stopped, generation == self.generation, renderEpoch == self.renderEpoch else { return false }
+#if os(iOS)
+                if var ticket = scheduled, let interpolator {
+                    let clockNow = CACurrentMediaTime()
+                    if ticket.texture != nil && clockNow >= ticket.request {
+                        statistics.update { $0.generationExpired += 1; $0.generationLastSkip = PSFrameInterpolator.Skip.deadline.rawValue }
+                        retryDraw = true
+                        return false
+                    }
+                    let target = ticket.texture == nil
+                        ? max(ticket.target, interpolator.scheduler.earliestSlot(now: clockNow, clock: displayClock))
+                        : ticket.target
+                    ticket.target = target
+                    ticket.request = target - interpolator.scheduler.advance
+                    scheduled = ticket
+                    interpolator.scheduler.submitted(target: target, originalSequence: ticket.texture == nil ? ticket.frame.sequence : nil)
+                }
+#endif
                 if candidate?.sequence == possibleFrame?.sequence { candidate = nil }
-                needsRedraw = candidate != nil
-                gpuBusy = true; retainedFrame = frame
+                // 编码期间的尺寸变化或新候选在下次提交消费。
+                needsRedraw = needsRedraw || candidate != nil
+                if linearInput == nil { retainedFrame = frame }
                 lastSubmitNs = now
                 return true
             }
             guard accepted else { return }
             statistics.update { $0.inFlight = 1 }
-            if let frame { statistics.submitted(frame, at: now, passes: passes) }
-            let lease = resource
+            let isGenerated = linearInput != nil
+            let original = isGenerated ? nil : frame
+            let submission = original.flatMap { frame in
+                statistics.submitted(frame, at: now, passes: encoded.passes, epoch: renderEpoch,
+                                     width: drawable.texture.width, height: drawable.texture.height, metalFX: encoded.usedScaler,
+                                     drawableWaitNs: drawableReady - waitStart)
+            }
+            let lease = encoded
+#if os(iOS)
+            let ticket = scheduled
+#endif
             command.addCompletedHandler { [weak self, lease] command in
                 withExtendedLifetime(lease) {}
                 guard let self else { return }
-                self.lock.withLock {
-                    self.statistics.update { $0.inFlight = 0 }
-                    self.gpuBusy = false
+                if command.status == .completed, let frame = original, let submission {
+                    self.statistics.gpuCompleted(start: command.gpuStartTime, end: command.gpuEndTime,
+                                                 epoch: renderEpoch, frame: frame, submission: submission)
                 }
-                if command.status == .error { self.reportFailure(command.error ?? PSMediaError.metalUnavailable, generation: generation, renderEpoch: renderEpoch) }
-#if targetEnvironment(simulator)
-                if command.status == .completed, let frame {
-                    self.recordPresentation(frame, generation: generation, renderEpoch: renderEpoch, submittedNs: now)
+#if os(iOS)
+                withExtendedLifetime(ticket) {}
+                if ticket != nil, command.status == .completed, command.gpuStartTime > 0, command.gpuEndTime > command.gpuStartTime {
+                    self.lock.withLock {
+                        if self.renderEpoch == renderEpoch {
+                            self.interpolator?.rendered(ms: (command.gpuEndTime - command.gpuStartTime) * 1000)
+                        }
+                    }
                 }
 #endif
+                self.statistics.update { $0.inFlight = 0 }
+                if command.status == .error { self.renderFailed(command.error ?? PSMediaError.metalUnavailable, generation: generation, epoch: renderEpoch, generated: isGenerated) }
+#if targetEnvironment(simulator)
+                if command.status == .completed {
+                    if let frame = original { self.recordPresentation(frame, generation: generation, renderEpoch: renderEpoch, submittedNs: now) }
+                    else if ticket?.texture != nil { self.statistics.generatedPresented(epoch: renderEpoch) }
+                }
+#endif
+                self.lock.withLock { self.drawing = false }
                 self.requestDraw()
             }
 #if !targetEnvironment(simulator)
             if frame != nil {
-                drawable.addPresentedHandler { [weak self, lease] _ in
+                drawable.addPresentedHandler { [weak self, lease] feedback in
                     withExtendedLifetime(lease) {}
-                    guard let self, let frame else { return }
-                    self.recordPresentation(frame, generation: generation, renderEpoch: renderEpoch, submittedNs: now)
+                    guard let self else { return }
+#if os(iOS)
+                    let actual = feedback.presentedTime
+                    guard actual > 0 else { return }
+                    if let ticket {
+                        self.lock.withLock {
+                            if self.renderEpoch == renderEpoch { self.interpolator?.scheduler.presented(target: ticket.target, actual: actual) }
+                        }
+                    }
+                    if ticket?.texture != nil { self.statistics.generatedPresented(epoch: renderEpoch); return }
+                    // CA 与 Rust 各自单调，只映射回调至实际呈现的时间差。
+                    let callback = psrc_media_clock_ns()
+                    let lag = UInt64(min(5, max(0, CACurrentMediaTime() - actual)) * 1_000_000_000)
+                    let presentedNs = callback - min(callback, lag)
+#else
+                    let presentedNs = psrc_media_clock_ns()
+#endif
+                    if let frame = original {
+                        self.recordPresentation(frame, generation: generation, renderEpoch: renderEpoch, submittedNs: now, at: presentedNs)
+                    }
                 }
             }
 #endif
+#if os(iOS)
+            if let ticket { command.present(drawable, atTime: ticket.request) }
+            else { command.present(drawable) }
+#else
             command.present(drawable)
+#endif
+            committed = true
             command.commit()
-        } catch { reportFailure(error, generation: generation, renderEpoch: renderEpoch) }
+        } catch { renderFailed(error, generation: generation, epoch: renderEpoch, generated: linearInput != nil) }
     }
-    private func recordPresentation(_ frame: PSDecodedVideoFrame, generation: UInt64, renderEpoch: UInt64, submittedNs: UInt64) {
+
+    private func renderFailed(_ error: Error, generation: UInt64, epoch: UInt64, generated: Bool) {
+#if os(iOS)
+        if generated {
+            lock.withLock {
+                guard renderEpoch == epoch, let interpolator else { return }
+                statistics.update { $0.generationFailures += 1 }
+                fallBackToOriginal(interpolator)
+            }
+            return
+        }
+#endif
+        reportFailure(error, generation: generation, renderEpoch: epoch)
+    }
+    private func recordPresentation(_ frame: PSDecodedVideoFrame, generation: UInt64, renderEpoch: UInt64, submittedNs: UInt64, at presentedNs: UInt64 = psrc_media_clock_ns()) {
         let result = lock.withLock { () -> (unique: Bool, first: Bool) in
             guard generation == self.generation, renderEpoch == self.renderEpoch, !stopped,
                   lastPresentedSequence != frame.sequence || lastPresentedGeneration != generation else { return (false, false) }
@@ -308,9 +572,66 @@ final class PSMetalRenderer: @unchecked Sendable {
             return (true, first)
         }
         guard result.unique else { return }
-        statistics.presented(submittedNs: submittedNs, at: psrc_media_clock_ns())
+        statistics.presented(frame, submittedNs: submittedNs, at: presentedNs, epoch: renderEpoch)
         if result.first { presented(generation) }
     }
+    struct EncodedFrame: @unchecked Sendable {
+        fileprivate let resources: Resources?
+        fileprivate let processingTextures: [any MTLTexture]
+        let passes: UInt64
+        let usedScaler: Bool
+    }
+
+    func encodeFrame(_ frame: PSDecodedVideoFrame?, linearInput: (any MTLTexture)?, settings: Settings,
+                     permitsScaler: Bool, command: any MTLCommandBuffer, output: any MTLTexture) throws -> EncodedFrame {
+        var resource: Resources?
+        var processingTextures: [any MTLTexture] = []
+        var passes: UInt64 = 1
+        var usedScaler = false
+        if let frame {
+            if linearInput == nil { resource = try importFrame(frame) }
+            var uniforms = PSVideoColor.uniforms(frame: frame, displayP3: settings.displayP3, headroom: settings.toneMapping == .sdr ? 1 : settings.headroom, sharpening: settings.sharpening, quality: settings.preset == .highQuality, deband: settings.deband)
+            if settings.deband != .off, let resource {
+                try encodeDeband(command, resources: resource, uniforms: uniforms)
+                passes += 1
+            }
+            let source = linearInput.map { SIMD2($0.width, $0.height) } ?? SIMD2(CVPixelBufferGetWidth(frame.pixelBuffer), CVPixelBufferGetHeight(frame.pixelBuffer))
+            func encodeInput(to output: any MTLTexture, uniforms: PSVideoUniforms, sampler: any MTLSamplerState) throws {
+                if let linearInput { try encodeTexture(command, output: output, input: linearInput, uniforms: uniforms) }
+                else if let resource { try encodeVideo(command, output: output, resources: resource, uniforms: uniforms, sampler: sampler) }
+            }
+            let target = SIMD2(output.width, output.height)
+            let layout = PSVideoRenderLayout(source: source, drawable: target, mode: settings.aspect)
+#if canImport(MetalFX)
+            if permitsScaler, settings.preset == .metalFX, layout.upscales, MTLFXSpatialScalerDescriptor.supportsDevice(device),
+               let scaled = try scaling(source: layout.inputPixels, target: layout.outputPixels, hdr: uniforms.processing.x > 0) {
+                // 超分输入保留平滑后的颜色；锐化与抖动只在最终显示分辨率执行。
+                var inputUniforms = uniforms
+                inputUniforms.geometry = layout.cropGeometry
+                inputUniforms.processing.z = 0; inputUniforms.deband.z = 0
+                try encodeInput(to: scaled.input, uniforms: inputUniforms, sampler: linearSampler)
+                scaled.scaler.colorTexture = scaled.input; scaled.scaler.outputTexture = scaled.output
+                scaled.scaler.inputContentWidth = layout.inputPixels.x; scaled.scaler.inputContentHeight = layout.inputPixels.y
+                scaled.scaler.encode(commandBuffer: command)
+                uniforms.geometry = layout.placementGeometry
+                try encodeTexture(command, output: output, input: scaled.output, uniforms: uniforms)
+                processingTextures += [scaled.input, scaled.output]
+                passes += 2
+                usedScaler = true
+            }
+#endif
+            if !usedScaler {
+                uniforms.geometry = layout.geometry
+                try encodeInput(to: output, uniforms: uniforms, sampler: settings.preset == .fast ? nearestSampler : linearSampler)
+            }
+        } else {
+            let descriptor = renderPass(output)
+            guard let encoder = command.makeRenderCommandEncoder(descriptor: descriptor) else { throw PSMediaError.metalUnavailable }
+            encoder.endEncoding()
+        }
+        return EncodedFrame(resources: resource, processingTextures: processingTextures, passes: passes, usedScaler: usedScaler)
+    }
+
     private func importFrame(_ frame: PSDecodedVideoFrame) throws -> Resources {
         let buffer = frame.pixelBuffer
         guard CVPixelBufferGetPlaneCount(buffer) == 2 else { throw PSMediaError.formatUnavailable }
@@ -326,38 +647,19 @@ final class PSMetalRenderer: @unchecked Sendable {
     private func clearProcessing() {
         debanding = nil
 #if canImport(MetalFX)
-        scaling = nil
+        scalers.removeAll()
 #endif
     }
     private func encodeDeband(_ command: any MTLCommandBuffer, resources: Resources, uniforms: PSVideoUniforms) throws {
-        let size = SIMD4(resources.luma.width, resources.luma.height, resources.chroma.width, resources.chroma.height)
-        if debanding?.size != size {
-            func texture(_ format: MTLPixelFormat, _ width: Int, _ height: Int) throws -> any MTLTexture {
-                let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: width, height: height, mipmapped: false)
-                descriptor.usage = [.shaderRead, .shaderWrite]; descriptor.storageMode = .private
-                guard let result = device.makeTexture(descriptor: descriptor) else { throw PSMediaError.metalUnavailable }
-                return result
-            }
-            debanding = try Debanding(size: size, luma: texture(.r16Float, size.x, size.y), chroma: texture(.rg16Float, size.z, size.w))
-        }
-        guard let target = debanding, let encoder = command.makeComputeCommandEncoder() else { throw PSMediaError.metalUnavailable }
-        encoder.setComputePipelineState(debandPipeline)
-        for (input, output, range) in [(resources.luma, target.luma, uniforms.range.y), (resources.chroma, target.chroma, uniforms.range.w)] {
-            let scale = Float(input.width) / Float(size.x)
-            var parameters = SIMD4(uniforms.deband.x * range, max(1, uniforms.deband.y * scale), 0, 0)
-            encoder.setBytes(&parameters, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
-            encoder.setTexture(input, index: 0); encoder.setTexture(output, index: 1)
-            let width = debandPipeline.threadExecutionWidth
-            let height = min(8, debandPipeline.maxTotalThreadsPerThreadgroup / width)
-            encoder.dispatchThreads(MTLSize(width: output.width, height: output.height, depth: 1), threadsPerThreadgroup: MTLSize(width: width, height: height, depth: 1))
-        }
-        encoder.endEncoding()
+        let target = try PSVideoDebandPlanes.encode(device: device, pipeline: debandPipeline, command: command,
+                                                    luma: resources.luma, chroma: resources.chroma,
+                                                    uniforms: uniforms, cached: &debanding)
         resources.luma = target.luma; resources.chroma = target.chroma
         resources.processingTextures += [target.luma, target.chroma]
     }
 #if canImport(MetalFX)
     private func scaling(source: SIMD2<Int>, target: SIMD2<Int>, hdr: Bool) throws -> Scaling? {
-        if let scaling, scaling.source == source, scaling.target == target, scaling.hdr == hdr { return scaling }
+        if let match = scalers.first(where: { $0.source == source && $0.target == target && $0.hdr == hdr }) { return match }
         let descriptor = MTLFXSpatialScalerDescriptor()
         descriptor.inputWidth = source.x; descriptor.inputHeight = source.y; descriptor.outputWidth = target.x; descriptor.outputHeight = target.y
         descriptor.colorTextureFormat = .rgba16Float; descriptor.outputTextureFormat = .rgba16Float; descriptor.colorProcessingMode = hdr ? .hdr : .linear
@@ -369,7 +671,9 @@ final class PSMetalRenderer: @unchecked Sendable {
         outputDescriptor.usage = scaler.outputTextureUsage.union(.shaderRead); outputDescriptor.storageMode = .private
         guard let input = device.makeTexture(descriptor: inputDescriptor), let output = device.makeTexture(descriptor: outputDescriptor) else { throw PSMediaError.metalUnavailable }
         let result = Scaling(source: source, target: target, hdr: hdr, scaler: scaler, input: input, output: output)
-        scaling = result
+        if scalers.count == 2 { scalers.removeFirst() }
+        scalers.append(result)
+        scalerCreations += 1
         return result
     }
 #endif
@@ -394,14 +698,5 @@ final class PSMetalRenderer: @unchecked Sendable {
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<PSVideoUniforms>.stride, index: 0)
         encoder.setFragmentTexture(input, index: 0); encoder.setFragmentSamplerState(linearSampler, index: 0)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4); encoder.endEncoding()
-    }
-    private func geometry(source: SIMD2<Int>, target: SIMD2<Int>, mode: PSVideoAspectMode) -> SIMD4<Float> {
-        let ratio = Float(source.x) / Float(source.y) / (Float(target.x) / Float(target.y))
-        switch mode {
-        case .fit: return ratio > 1 ? SIMD4(1, 1 / ratio, 0, 0) : SIMD4(ratio, 1, 0, 0)
-        case .stretch: return SIMD4(1, 1, 0, 0)
-        case .fill: return ratio > 1 ? SIMD4(ratio, 1, 0, 0) : SIMD4(1, 1 / ratio, 0, 0)
-        case .zoom: return ratio > 1 ? SIMD4(ratio * 1.15, 1.15, 0, 0) : SIMD4(1.15, 1.15 / ratio, 0, 0)
-        }
     }
 }

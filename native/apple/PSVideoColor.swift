@@ -1,6 +1,7 @@
 import CoreMedia
 import CoreVideo
 import Foundation
+@preconcurrency import Metal
 import simd
 
 struct PSVideoUniforms: Sendable {
@@ -57,4 +58,41 @@ enum PSVideoColor {
 }
 private extension Double {
     func clamped(to range: ClosedRange<Double>) -> Double { min(range.upperBound, max(range.lowerBound, self)) }
+}
+
+/// 原帧与光流各自持有队列私有的缓存，共用同一源平面滤波内核与阈值。
+struct PSVideoDebandPlanes {
+    let luma: any MTLTexture
+    let chroma: any MTLTexture
+
+    static func encode(device: any MTLDevice, pipeline: any MTLComputePipelineState,
+                       command: any MTLCommandBuffer, luma: any MTLTexture, chroma: any MTLTexture,
+                       uniforms: PSVideoUniforms, cached: inout Self?) throws -> Self {
+        func texture(_ source: any MTLTexture, _ format: MTLPixelFormat) throws -> any MTLTexture {
+            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: source.width,
+                                                               height: source.height, mipmapped: false)
+            desc.usage = [.shaderRead, .shaderWrite]; desc.storageMode = .private
+            guard let output = device.makeTexture(descriptor: desc) else { throw PSMediaError.metalUnavailable }
+            return output
+        }
+        if cached?.luma.width != luma.width || cached?.luma.height != luma.height
+            || cached?.chroma.width != chroma.width || cached?.chroma.height != chroma.height {
+            cached = try Self(luma: texture(luma, .r16Float), chroma: texture(chroma, .rg16Float))
+        }
+        guard let cached, let encoder = command.makeComputeCommandEncoder() else { throw PSMediaError.metalUnavailable }
+        encoder.setComputePipelineState(pipeline)
+        for (input, output, range) in [(luma, cached.luma, uniforms.range.y), (chroma, cached.chroma, uniforms.range.w)] {
+            let scale = Float(input.width) / Float(luma.width)
+            var params = SIMD4(uniforms.deband.x * range, max(1, uniforms.deband.y * scale), 0, 0)
+            encoder.setBytes(&params, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+            encoder.setTexture(input, index: 0); encoder.setTexture(output, index: 1)
+            let width = pipeline.threadExecutionWidth
+            let height = min(8, pipeline.maxTotalThreadsPerThreadgroup / width)
+            encoder.dispatchThreadgroups(MTLSize(width: (output.width + width - 1) / width,
+                                                 height: (output.height + height - 1) / height, depth: 1),
+                                         threadsPerThreadgroup: MTLSize(width: width, height: height, depth: 1))
+        }
+        encoder.endEncoding()
+        return cached
+    }
 }

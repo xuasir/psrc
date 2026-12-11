@@ -58,7 +58,7 @@ float4 bicubic(texture2d<float> image, sampler s, float2 uv) {
     for(int y=0;y<4;y++) for(int x=0;x<4;x++) color+=image.sample(s,(base+float2(x-1,y-1)+0.5)/size)*wx[x]*wy[y];
     return color;
 }
-float3 eotf(float3 color, float transfer) {
+inline float3 psVideoEOTF(float3 color, float transfer) {
     color=max(color,0.0);
     if(transfer==1) {
         const float m1=2610.0/16384.0,m2=2523.0/32.0,c1=3424.0/4096.0,c2=2413.0/128.0,c3=2392.0/128.0;
@@ -72,6 +72,34 @@ float3 eotf(float3 color, float transfer) {
     }
     return select(color/4.5,pow((color+0.099)/1.099,float3(1.0/0.45)),color>=0.081);
 }
+inline float psVideoOETF(float luma, float transfer) {
+    float v = max(luma, 0.0);
+    if (transfer == 1) {
+        const float m1 = 2610.0 / 16384.0, m2 = 2523.0 / 32.0, c1 = 3424.0 / 4096.0, c2 = 2413.0 / 128.0, c3 = 2392.0 / 128.0;
+        float ym = pow(clamp(v * (203.0 / 10000.0), 0.0, 1.0), m1);
+        return pow((c1 + c2 * ym) / (1.0 + c3 * ym), m2);
+    }
+    if (transfer == 2) {
+        const float a = 0.17883277, b = 0.28466892, c = 0.55991073;
+        float linear = pow(max(v * (203.0 / 1000.0), 0.0), 1.0 / 1.2);
+        return linear <= (1.0 / 12.0) ? sqrt(3.0 * linear) : a * log(max(12.0 * linear - b, 1e-6)) + c;
+    }
+    return v < 0.018 ? v * 4.5 : 1.099 * pow(v, 0.45) - 0.099;
+}
+float3 psVideoLinearColor(float y, float2 uv, float4 range, float4 coefficients,
+                                 float4 processing, float3x3 primaries) {
+    y=(y-range.x)/range.y;
+    uv=(uv-range.z)/range.w;
+    float kr=coefficients.x,kb=coefficients.y,kg=1-kr-kb;
+    float3 rgb=float3(y+2*(1-kr)*uv.y, y-2*kb*(1-kb)/kg*uv.x-2*kr*(1-kr)/kg*uv.y, y+2*(1-kb)*uv.x);
+    float3 linear=primaries*psVideoEOTF(rgb,processing.x);
+    if(processing.x>0) {
+        // 依据当前屏幕 EDR 余量连续压缩高光，保留中低亮度和颜色比例。
+        float peak=max(max(linear.r,linear.g),linear.b), limit=processing.y, knee=limit*0.75;
+        if(peak>knee) { float mapped=limit-limit*0.25*exp(-(peak-knee)/(limit*0.25)); linear*=mapped/max(peak,1e-6); }
+    }
+    return max(linear, 0.0);
+}
 fragment float4 psVideoFragment(VertexOut in [[stage_in]], texture2d<float> luma [[texture(0)]], texture2d<float> chroma [[texture(1)]], sampler s [[sampler(0)]], constant VideoUniforms &u [[buffer(0)]]) {
     float y=u.processing.w>0 ? bicubic(luma,s,in.uv).r : luma.sample(s,in.uv).r;
     float2 uv=u.processing.w>0 ? bicubic(chroma,s,in.uv).rg : chroma.sample(s,in.uv).rg;
@@ -80,26 +108,26 @@ fragment float4 psVideoFragment(VertexOut in [[stage_in]], texture2d<float> luma
         float blur=(luma.sample(s,in.uv+float2(d.x,0)).r+luma.sample(s,in.uv-float2(d.x,0)).r+luma.sample(s,in.uv+float2(0,d.y)).r+luma.sample(s,in.uv-float2(0,d.y)).r)*0.25;
         y+=clamp(y-blur,-0.08,0.08)*u.processing.z;
     }
-    y=(y-u.range.x)/u.range.y;
-    uv=(uv-u.range.z)/u.range.w;
-    float kr=u.coefficients.x,kb=u.coefficients.y,kg=1-kr-kb;
-    float3 rgb=float3(y+2*(1-kr)*uv.y, y-2*kb*(1-kb)/kg*uv.x-2*kr*(1-kr)/kg*uv.y, y+2*(1-kb)*uv.x);
-    float3 linear=float3x3(u.primary0.xyz,u.primary1.xyz,u.primary2.xyz)*eotf(rgb,u.processing.x);
-    if(u.processing.x>0) {
-        // 依据当前屏幕 EDR 余量连续压缩高光，保留中低亮度和颜色比例。
-        float peak=max(max(linear.r,linear.g),linear.b), limit=u.processing.y, knee=limit*0.75;
-        if(peak>knee) { float mapped=limit-limit*0.25*exp(-(peak-knee)/(limit*0.25)); linear*=mapped/max(peak,1e-6); }
-    }
+    float3 linear = psVideoLinearColor(y, uv, u.range, u.coefficients, u.processing,
+                                      float3x3(u.primary0.xyz, u.primary1.xyz, u.primary2.xyz));
     return float4(psDisplayDither(max(linear,0.0),u.deband.z,in.position.xy),1);
 }
 fragment float4 psVideoTextureFragment(VertexOut in [[stage_in]], texture2d<float> image [[texture(0)]], sampler s [[sampler(0)]], constant VideoUniforms &u [[buffer(0)]]) {
     float3 color=image.sample(s,in.uv).rgb;
     if(u.processing.z>0) {
         float2 delta=1.0/float2(image.get_width(),image.get_height());
-        float3 blur=(image.sample(s,in.uv+float2(delta.x,0)).rgb+image.sample(s,in.uv-float2(delta.x,0)).rgb+
-                     image.sample(s,in.uv+float2(0,delta.y)).rgb+image.sample(s,in.uv-float2(0,delta.y)).rgb)*0.25;
-        float limit=0.08*max(1.0,max(max(color.r,color.g),color.b));
-        color=max(color+clamp(color-blur,-limit,limit)*u.processing.z,0.0);
+        const float3 lumaCoeff=float3(0.2126,0.7152,0.0722);
+        float centerLuma=max(dot(color,lumaCoeff),0.0);
+        // 在与原帧一致的感知传递域做亮度锐化，消除非 MetalFX 路径下原帧与中间帧交替锐度/高光跳变。
+        float p=psVideoOETF(centerLuma,u.processing.x);
+        float pBlur=(psVideoOETF(max(dot(image.sample(s,in.uv+float2(delta.x,0)).rgb,lumaCoeff),0.0),u.processing.x)+
+                     psVideoOETF(max(dot(image.sample(s,in.uv-float2(delta.x,0)).rgb,lumaCoeff),0.0),u.processing.x)+
+                     psVideoOETF(max(dot(image.sample(s,in.uv+float2(0,delta.y)).rgb,lumaCoeff),0.0),u.processing.x)+
+                     psVideoOETF(max(dot(image.sample(s,in.uv-float2(0,delta.y)).rgb,lumaCoeff),0.0),u.processing.x))*0.25;
+        float sharpened=max(p+clamp(p-pBlur,-0.08,0.08)*u.processing.z,0.0);
+        float targetLuma=psVideoEOTF(float3(sharpened),u.processing.x).x;
+        if(centerLuma>1e-5) color=max(color*(targetLuma/centerLuma),0.0);
+        else color=max(color+max(targetLuma-centerLuma,0.0),0.0);
         float peak=max(max(color.r,color.g),color.b);
         if(u.processing.x>0 && peak>u.processing.y) color*=u.processing.y/peak;
     }

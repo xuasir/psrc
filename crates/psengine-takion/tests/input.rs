@@ -1,10 +1,58 @@
-use psengine_takion::{device::*, input::*, microphone::*, TakionError, TakionVersion as V};
+use psengine_crypto::{MediaCipher, MediaDirection};
+use psengine_takion::{
+    device::*, input::*, microphone::*, security::PacketSecurity, wire::feedback_packet,
+    TakionError, TakionVersion as V,
+};
 use std::time::{Duration, Instant};
 fn hex(s: &str) -> Vec<u8> {
     s.as_bytes()
         .chunks_exact(2)
         .map(|b| u8::from_str_radix(std::str::from_utf8(b).unwrap(), 16).unwrap())
         .collect()
+}
+fn capture_keys() -> PacketSecurity {
+    let mut security = PacketSecurity::default();
+    security
+        .install(
+            MediaCipher::new(MediaDirection::ClientToHost, &[0; 16], &[1; 32]),
+            MediaCipher::new(MediaDirection::HostToClient, &[0; 16], &[1; 32]),
+        )
+        .unwrap();
+    security
+}
+#[test]
+fn touch_click_sequence_matches_each_encrypted_example_datagram() {
+    let captures: serde_json::Value =
+        serde_json::from_str(include_str!("vectors/input.json")).unwrap();
+    let now = Instant::now();
+    let mut scheduler = InputScheduler::new(V::Ps5, 8).unwrap();
+    scheduler
+        .update(InputState {
+            buttons: 1 << 14,
+            touches: [
+                Some(Touch {
+                    id: 0,
+                    x: 16,
+                    y: 32,
+                }),
+                None,
+            ],
+            ..Default::default()
+        })
+        .unwrap();
+    scheduler.update(InputState::default()).unwrap();
+    let mut security = capture_keys();
+    for expected in captures["touch_click_capture"]["wire"].as_array().unwrap() {
+        let packet = scheduler.next(now).unwrap().unwrap();
+        let pos = security.reserve(packet.payload.len() + 16).unwrap();
+        let mut bytes =
+            feedback_packet(packet.state, packet.sequence, pos, &packet.payload).unwrap();
+        let end = bytes.len();
+        security.seal(&mut bytes, pos, Some(12..end)).unwrap();
+        assert_eq!(bytes, hex(expected.as_str().unwrap()));
+        scheduler.commit(&packet, now).unwrap();
+    }
+    assert!(scheduler.next(now).unwrap().unwrap().state);
 }
 #[test]
 fn reference_state_button_touch_bytes() {
@@ -88,18 +136,24 @@ fn scheduler_preserves_pulse_history_order_and_commit() {
     assert_eq!(b.sequence, 1);
     assert_eq!(b.payload, [0x80, 0x88, 0, 0x80, 0x88, 255]);
     s.commit(&b, now).unwrap();
-    assert!(s.next(now + Duration::from_millis(7)).unwrap().is_none());
-    assert!(s.next(now + Duration::from_millis(199)).unwrap().is_none());
-    assert_eq!(
-        s.next(now + Duration::from_millis(200))
+    for ms in [20, 50, 100, 200] {
+        assert!(s
+            .next(now + Duration::from_millis(ms - 1))
             .unwrap()
-            .unwrap()
-            .sequence,
-        1
-    );
+            .is_none());
+        let due = now + Duration::from_millis(ms);
+        assert_eq!(s.next(due).unwrap().as_ref(), Some(&b));
+        s.commit(&b, due).unwrap();
+    }
+    let due = now + Duration::from_millis(200);
+    let state = s.next(due).unwrap().unwrap();
+    assert!(state.state);
+    assert_eq!(state.sequence, 1);
+    s.commit(&state, due).unwrap();
+    assert!(s.next(due + Duration::from_millis(199)).unwrap().is_none());
 }
 #[test]
-fn maximal_transition_chunks_and_touch_replacement_preserve_edges() {
+fn maximal_transition_and_touch_replacement_number_every_edge() {
     let now = Instant::now();
     let old = InputState {
         touches: [Some(Touch { id: 1, x: 5, y: 6 }), None],
@@ -116,11 +170,8 @@ fn maximal_transition_chunks_and_touch_replacement_preserve_edges() {
     };
     let events = transitions(&old, &new).unwrap();
     assert_eq!(events.len(), 21);
-    assert!(matches!(
-        events[18],
-        HistoryEvent::Touch { down: false, .. }
-    ));
-    assert!(matches!(events[19], HistoryEvent::Touch { down: true, .. }));
+    assert!(matches!(events[0], HistoryEvent::Touch { down: false, .. }));
+    assert!(matches!(events[1], HistoryEvent::Touch { down: true, .. }));
     let mut s = InputScheduler::new(V::Ps4, 32).unwrap();
     s.update(old).unwrap();
     s.update(new).unwrap();
@@ -130,13 +181,12 @@ fn maximal_transition_chunks_and_touch_replacement_preserve_edges() {
             break;
         }
         let e = HistoryEvent::decode_all(&p.payload).unwrap();
-        assert!(e.len() <= 16);
-        all.extend(e);
+        assert_eq!(usize::from(p.sequence), all.len());
+        all.push(e[0].clone());
+        assert!(e.iter().eq(all.iter().rev().take(9)));
         s.commit(&p, now).unwrap();
     }
-    for e in events {
-        assert!(all.contains(&e));
-    }
+    assert_eq!(all[1..], events);
 }
 #[test]
 fn invalid_input_is_atomic_and_quantization_is_clamped() {
@@ -194,27 +244,37 @@ fn device_fields_and_unknown_tail_are_preserved() {
     assert_eq!(DeviceFeedback::parse(99, &[1]).unwrap(), None);
 }
 #[test]
-fn microphone_warmup_history_and_wire_headers() {
-    let mut s = MicrophoneSender::default();
-    assert!(s.prepare([1; 40]).is_none());
-    assert!(s.prepare([2; 40]).is_none());
-    let p = s.prepare([3; 40]).unwrap();
-    assert_eq!(&p.payload[..40], &[3; 40]);
-    assert_eq!(&p.payload[40..80], &[1; 40]);
-    assert_eq!(&p.payload[80..], &[2; 40]);
-    let retry = s.prepare([3; 40]).unwrap();
-    assert_eq!(p.payload, retry.payload);
-    for (v, offset) in [(V::Ps4, 19), (V::Ps5, 20)] {
-        let b = p.encode(v, 0x12345678).unwrap();
-        assert_eq!(b.len(), offset + 120);
-        assert_eq!(&b[..10], &[3, 0, 0, 0, 1, 0, 2, 0x28, 0x21, 5]);
-        assert_eq!(&b[14..18], &[0x12, 0x34, 0x56, 0x78]);
+fn microphone_first_four_datagrams_match_example_redundancy_and_gmac() {
+    let captures: serde_json::Value =
+        serde_json::from_str(include_str!("vectors/audio-contract.json")).unwrap();
+    for (version, name, offset) in [(V::Ps4, "PS4", 19), (V::Ps5, "PS5", 20)] {
+        let mut sender = MicrophoneSender::default();
+        let mut security = capture_keys();
+        for (i, units) in [[1, 1, 1], [2, 1, 1], [3, 1, 2], [4, 2, 3]]
+            .iter()
+            .enumerate()
+        {
+            let packet = sender.prepare([units[0]; 40]).unwrap();
+            assert_eq!(packet.index as usize, i);
+            assert_eq!(
+                packet.payload,
+                sender.prepare([units[0]; 40]).unwrap().payload
+            );
+            for (unit, expected) in packet.payload.chunks_exact(40).zip(units) {
+                assert_eq!(unit, &[*expected; 40]);
+            }
+            let pos = security.reserve(packet.payload.len() + 16).unwrap();
+            let mut bytes = packet.encode(version, pos).unwrap();
+            let end = bytes.len();
+            security.seal(&mut bytes, pos, Some(offset..end)).unwrap();
+            let expected = &captures["microphone_capture"]["four_unit_headers"][name][i];
+            assert_eq!(bytes[..offset], hex(expected.as_str().unwrap()));
+            sender.commit(&packet).unwrap();
+            assert!(sender.commit(&packet).is_err());
+        }
+        sender.reset();
+        let first = sender.prepare([5; 40]).unwrap();
+        assert_eq!(first.index, 0);
+        assert_eq!(first.payload, [5; 120]);
     }
-    s.commit(&p).unwrap();
-    let next = s.prepare([4; 40]).unwrap();
-    assert_eq!(next.index, 1);
-    assert_eq!(&next.payload[40..80], &[2; 40]);
-    assert_eq!(&next.payload[80..], &[3; 40]);
-    s.reset();
-    assert!(s.prepare([5; 40]).is_none());
 }

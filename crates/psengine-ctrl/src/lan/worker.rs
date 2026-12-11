@@ -13,14 +13,37 @@ use app_core::{CancellationToken, SessionLaunchRequest};
 use std::{
     io::Read,
     sync::mpsc::{Receiver, SyncSender},
-    time::Instant,
+    time::{Duration, Instant},
 };
+
+const REMOTE_SWITCH_TIMEOUT: Duration = Duration::from_secs(5);
+const REMOTE_HEARTBEAT_INTERVAL: Duration = Duration::from_millis(4950);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DataPort {
+    Standalone,
+    Waiting,
+    Negotiating,
+    Established,
+}
+impl DataPort {
+    fn identity_deadline(self, config: &ControlNetworkConfig) -> Option<Instant> {
+        let wait = match self {
+            Self::Standalone => config.authentication_timeout,
+            Self::Waiting => Duration::from_secs(10),
+            Self::Negotiating => return None,
+            Self::Established => Duration::from_secs(5),
+        };
+        Some(Instant::now() + wait)
+    }
+}
 
 struct Publisher {
     host_id: String,
     clock: app_core::ClockRef,
     sender: SyncSender<ControlSessionExecutionResult>,
     ready: bool,
+    data_port: DataPort,
 }
 impl Publisher {
     fn publish(
@@ -78,6 +101,11 @@ pub(super) fn run(
         clock,
         sender: events,
         ready: false,
+        data_port: if matches!(transport, TransportConfig::Remote { seed: Some(_), .. }) {
+            DataPort::Waiting
+        } else {
+            DataPort::Standalone
+        },
     };
     if let Err(error) = establish_and_run(
         &launch,
@@ -236,7 +264,7 @@ fn establish_and_run(
     if stream.is_remote() {
         handshake.codec.complete_remote_handshake(profile)?;
     }
-    stream.acknowledge(deadline)?;
+    stream.accept_header(deadline)?;
     let mut decoder = ControlFrameDecoder::default();
     decoder.push(&tail)?;
     let mut state = ControlProtocolState::new(profile, options, server_type, prohibited);
@@ -265,54 +293,49 @@ fn control_loop(
 ) -> Result<(), ControlProtocolError> {
     let mut waiting_pin = false;
     let mut pin_submitted = false;
-    let mut auth_deadline = Some(Instant::now() + config.authentication_timeout);
+    let mut auth_deadline = publisher.data_port.identity_deadline(config);
     let mut partial_since = None;
     let mut last_activity = Instant::now();
+    let mut switch_deadline = None;
+    let mut next_heartbeat = None;
     let mut chunk = [0; 4096];
     loop {
         io::remaining(Instant::now() + config.write_timeout, token)?;
+        if let ControlStream::Rudp(s) = &mut *stream {
+            if s.take_ack_progress() {
+                last_activity = Instant::now();
+            }
+        }
         while let Some(event) = stream.take_event() {
-            match event {
-                psengine_remote::rudp::Event::SwitchAcknowledged { .. } => {
-                    state.confirm_remote_switch();
-                    publisher.feature(ControlEvent::StreamSwitchAcknowledged, &state)?;
-                }
-                psengine_remote::rudp::Event::Unknown(packet) => publisher.feature(
-                    ControlEvent::ProtocolWarning {
-                        kind: packet.kind.number(),
-                        message: "远程控制扩展报文".into(),
-                    },
-                    &state,
-                )?,
-                _ => {}
+            if let psengine_remote::rudp::Event::Unknown(packet) = event {
+                let kind = packet.kind.number();
+                let message = format!(
+                    "远程控制扩展报文 flags=0x{:x} len={}",
+                    packet.flags,
+                    packet.body.len()
+                );
+                publisher.feature(ControlEvent::ProtocolWarning { kind, message }, &state)?;
             }
         }
         if last_activity.elapsed() >= config.idle_timeout {
             return Err(ControlProtocolError::Timeout);
         }
-        if auth_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-            if state.context().identity.is_none()
-                && state.context().options.session_id_fallback
-                && !waiting_pin
-                && !pin_submitted
-                && !decoder.has_partial_frame()
-            {
-                state.set_identity(features::fallback_identity()?);
-                auth_deadline = None;
-            } else {
-                return Err(ControlProtocolError::Timeout);
-            }
-        }
         while let Some(frame) = decoder.next_frame()? {
             partial_since = None;
             let payload = codec.decrypt(&frame.payload)?;
+            if let (0x34, ControlStream::Rudp(s)) = (frame.kind, &mut *stream) {
+                if switch_deadline.take().is_none() {
+                    continue;
+                }
+                s.confirm_switch_delivery().map_err(io::remote_error)?;
+            }
             match frame.kind {
-                0x00fe => io::write(
-                    stream,
-                    &codec.encode(0x01fe, &[])?,
-                    Instant::now() + config.write_timeout,
-                    token,
-                )?,
+                0x00fe => {
+                    reply_heartbeat(stream, codec, config, token)?;
+                    if stream.is_remote() {
+                        next_heartbeat = Some(Instant::now() + REMOTE_HEARTBEAT_INTERVAL);
+                    }
+                }
                 0x0004 => {
                     if publisher.ready {
                         return Err(protocol("主机在控制就绪后重新请求认证"));
@@ -333,7 +356,7 @@ fn control_loop(
                             auth_deadline = if publisher.ready {
                                 None
                             } else {
-                                Some(Instant::now() + config.authentication_timeout)
+                                publisher.data_port.identity_deadline(config)
                             };
                         }
                         1 if waiting_pin || pin_submitted => {
@@ -370,6 +393,32 @@ fn control_loop(
                     )?,
                 },
             }
+        }
+        if auth_deadline.is_some_and(|deadline| Instant::now() >= deadline) && !publisher.ready {
+            if waiting_pin || pin_submitted || decoder.has_partial_frame() {
+                return Err(ControlProtocolError::Timeout);
+            }
+            auth_deadline = None;
+            if state.context().identity.is_none() {
+                if publisher.data_port == DataPort::Waiting {
+                    // 主机可能等数据端口打通后才给 ID。此时只协商端口，媒体继续等待认证。
+                    publisher.data_port = DataPort::Negotiating;
+                    publisher.feature(ControlEvent::RemoteDataPortRequested, &state)?;
+                } else if state.context().options.session_id_fallback {
+                    state.set_identity(features::fallback_identity()?);
+                } else {
+                    return Err(ControlProtocolError::Timeout);
+                }
+            }
+        }
+        if switch_deadline.is_some_and(|end| Instant::now() >= end) {
+            return Err(ControlProtocolError::Network(
+                "等待主机控制切换确认 0x0034 超时".into(),
+            ));
+        }
+        if next_heartbeat.is_some_and(|end| Instant::now() >= end) {
+            reply_heartbeat(stream, codec, config, token)?;
+            next_heartbeat = Some(Instant::now() + REMOTE_HEARTBEAT_INTERVAL);
         }
         if !publisher.ready && !waiting_pin && !pin_submitted {
             if let Some(identity) = &state.context().identity {
@@ -410,7 +459,14 @@ fn control_loop(
                     auth_deadline = Some(Instant::now() + config.authentication_timeout);
                 }
                 WorkerCommand::RemoteSwitch => {
-                    stream.request_switch(Instant::now() + config.write_timeout)?
+                    stream.request_switch(Instant::now() + config.write_timeout)?;
+                    switch_deadline = Some(Instant::now() + REMOTE_SWITCH_TIMEOUT);
+                }
+                WorkerCommand::RemoteDataReady => {
+                    publisher.data_port = DataPort::Established;
+                    if !publisher.ready && !waiting_pin && !pin_submitted {
+                        auth_deadline = publisher.data_port.identity_deadline(config);
+                    }
                 }
                 WorkerCommand::Control(command) => match state.command(&command) {
                     Ok((messages, event)) => {
@@ -446,6 +502,20 @@ fn control_loop(
             Err(e) => return Err(io::network(e)),
         }
     }
+}
+
+fn reply_heartbeat(
+    stream: &mut ControlStream,
+    codec: &mut ControlFrameCodec,
+    config: &ControlNetworkConfig,
+    token: &CancellationToken,
+) -> Result<(), ControlProtocolError> {
+    io::write(
+        stream,
+        &codec.encode(0x01fe, &[])?,
+        Instant::now() + config.write_timeout,
+        token,
+    )
 }
 
 fn write_messages(

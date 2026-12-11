@@ -7,6 +7,8 @@ struct PSRCApp: App {
     @State private var controllerStore = PSRCControllerStore()
     @State private var streamStore = PSRCStreamStore()
 
+    init() { PSTrace.install() }
+
     var body: some Scene {
         WindowGroup {
             AppRootView(

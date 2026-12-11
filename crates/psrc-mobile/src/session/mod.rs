@@ -125,11 +125,12 @@ pub(super) fn open(input: &Value, token: &app_core::CancellationToken) -> Result
         registry.insert(id, session.clone());
     }
     let worker_session = session.clone();
+    let trace_scope = crate::logging::Scope::current();
     let worker = std::thread::Builder::new()
         .name(format!("psrc-media-{id}"))
         .spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                worker::run(config, &worker_session, receiver)
+                trace_scope.enter(|| worker::run(config, &worker_session, receiver))
             }))
             .unwrap_or_else(|_| Err("session_worker_panic".into()));
             if let Err(error) = &result {

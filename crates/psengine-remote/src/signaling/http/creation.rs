@@ -17,6 +17,12 @@ pub struct PendingCreation {
     pub submitted: bool,
 }
 impl PendingCreation {
+    pub(in crate::signaling) fn missing_evidence(&self) -> RemoteError {
+        RemoteError::CleanupPending {
+            push_context: self.push_context.clone(),
+            cause: Box::new(RemoteError::CreationUnverified),
+        }
+    }
     pub(in crate::signaling) fn new(push_context: &str) -> Self {
         Self {
             push_context: push_context.into(),
@@ -43,6 +49,7 @@ impl PsnClient {
         token: &CancellationToken,
     ) -> Result<OwnedSemaphorePermit> {
         bounded(
+            "等待PSN会话名额",
             async {
                 self.session_slots
                     .clone()
@@ -61,6 +68,7 @@ impl PsnClient {
         token: &CancellationToken,
     ) -> Result<OwnedSemaphorePermit> {
         bounded(
+            "等待创建PSN会话",
             async {
                 self.creation_gate
                     .clone()
@@ -96,7 +104,16 @@ impl PsnClient {
             pending.candidate(id)?;
         }
         self.remember_creation(pending.clone())?;
-        let result = self.reconcile_creation(&mut pending, deadline, token).await;
+        let result = self
+            .reconcile_creation(&mut pending, deadline, token)
+            .await
+            .and_then(|complete| {
+                if complete {
+                    Ok(())
+                } else {
+                    Err(RemoteError::CreationUnverified)
+                }
+            });
         if result.is_ok() {
             self.finish_creation(push_context)?;
         } else {
@@ -109,18 +126,14 @@ impl PsnClient {
         pending: &mut PendingCreation,
         deadline: Instant,
         token: &CancellationToken,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let mut complete = false;
         for id in pending.candidates.clone() {
             complete |= self
                 .reconcile_candidate(pending, &id, deadline, token)
                 .await?;
         }
-        if complete {
-            Ok(())
-        } else {
-            Err(RemoteError::Phase("等待创建归属证据"))
-        }
+        Ok(complete)
     }
     pub(in crate::signaling) async fn reconcile_candidate(
         &self,
@@ -129,7 +142,7 @@ impl PsnClient {
         deadline: Instant,
         token: &CancellationToken,
     ) -> Result<bool> {
-        // 成功POST或先前快照已确认归属，重试沿用该证据和原UUID。
+        // 创建响应、带原 context 的认证推送或先前快照已确认此 UUID。
         if pending.confirmed.iter().any(|old| old == id) {
             self.delete(id, deadline, token).await?;
             return Ok(true);
@@ -143,11 +156,14 @@ impl PsnClient {
                 }
             }
         }
-        if !pending.confirmed.iter().any(|old| old == id) {
-            pending.confirmed.push(id.into());
+        let mut updated = pending.clone();
+        updated.candidate(id)?;
+        if !updated.confirmed.iter().any(|old| old == id) {
+            updated.confirmed.push(id.into());
         }
-        self.remember_creation(pending.clone())?;
-        self.delete(&id, deadline, token).await?;
+        self.remember_creation(updated.clone())?;
+        *pending = updated;
+        self.delete(id, deadline, token).await?;
         Ok(true)
     }
     pub(in crate::signaling) async fn close_owned(

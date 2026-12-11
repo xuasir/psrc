@@ -157,6 +157,17 @@ pub struct FeedbackPacket {
     pub position: u64,
     pub payload: Vec<u8>,
 }
+pub(crate) fn feedback_count_field(state: bool, payload: &[u8]) -> Result<u8> {
+    if state {
+        return Ok(0);
+    }
+    let events =
+        crate::input::HistoryEvent::decode_all(payload).map_err(|_| invalid("输入历史事件格式"))?;
+    u8::try_from(events.len())
+        .ok()
+        .and_then(|count| count.checked_sub(1))
+        .ok_or(invalid("输入历史数量无效"))
+}
 pub fn feedback_packet(
     state: bool,
     sequence: u16,
@@ -168,7 +179,7 @@ pub fn feedback_packet(
     }
     let mut b = vec![if state { 6 } else { 1 }];
     b.extend(sequence.to_be_bytes());
-    b.push(0);
+    b.push(feedback_count_field(state, payload)?);
     b.extend((position as u32).to_be_bytes());
     b.extend([0; 4]);
     b.extend(payload);
@@ -187,4 +198,26 @@ pub fn probe_packet(frame: u16, unit: u16, tag: u32, size: usize) -> Result<Vec<
     b[9] = 255;
     b[22..26].copy_from_slice(&tag.to_be_bytes());
     Ok(b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::HistoryEvent;
+
+    #[test]
+    fn feedback_count_field_rejects_empty_and_over_u8_history() {
+        assert!(feedback_count_field(false, &[]).is_err());
+        let event = HistoryEvent::Button {
+            index: 0,
+            value: 255,
+        }
+        .encode()
+        .unwrap();
+        let mut payload = Vec::new();
+        for _ in 0..256 {
+            payload.extend_from_slice(&event);
+        }
+        assert!(feedback_count_field(false, &payload).is_err());
+    }
 }

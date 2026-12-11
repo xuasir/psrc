@@ -1,6 +1,16 @@
 //! 仅远程配对的应用入口；与串流共用控制端口准备和注册。
 use super::*;
 
+/// 注册独占原控制端口。外层 future 提前结束时也通知阻塞任务释放它。
+#[derive(Default)]
+struct StopRegistrationOnDrop(CancellationToken);
+
+impl Drop for StopRegistrationOnDrop {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum RemotePairingStage {
@@ -64,6 +74,7 @@ impl From<psengine_registry::RegistrationProtocolError> for RemoteFailure {
         Self {
             reason: error.to_string(),
             cleanup: false,
+            start_unconfirmed: false,
             code,
         }
     }
@@ -85,13 +96,14 @@ impl RemoteConnector {
             .with_discovered_mapping(deadline, token)
             .await
             .map_err(|error| error.code)?;
-        let mut session = PsnSession::open(
+        let mut session = PsnSession::open_with_history(
             self.client.clone(),
             target.profile.platform(),
             target.device,
             self.config.signal.clone(),
             deadline,
             token,
+            &self.creation_history,
         )
         .await
         .map_err(|e| RemotePairingError::from_remote(&e))?;
@@ -109,7 +121,7 @@ impl RemoteConnector {
         let artifact = result.map(|(registered, _)| registered.artifact);
         progress(RemotePairingStage::Cleaning);
         let (closed, released) = tokio::join!(session.close(), release(&mut leases));
-        if closed.is_err() || released.is_err() || !self.client.pending_creations().is_empty() {
+        if closed.is_err() || released.is_err() {
             return Err(RemotePairingError::Cleanup);
         }
         if token.is_cancelled() {
@@ -162,6 +174,9 @@ impl RemoteConnector {
         let (socket, lease) = control.into_std().await.map_err(RemoteFailure::from)?;
         leases.extend(lease);
         progress(RemotePairingStage::Registering);
+        if token.is_cancelled() {
+            return Err(psengine_remote::RemoteError::Cancelled.into());
+        }
         let request = psengine_registry::remote::RemoteRegistrationRequest {
             host_id: target.host_id.clone(),
             profile: target.profile,
@@ -170,7 +185,8 @@ impl RemoteConnector {
             data: session.registration_data().map_err(|e| e.to_string())?,
         };
         let registration_deadline = deadline.min(Instant::now() + self.config.registration_timeout);
-        let registration_token = token.clone();
+        let stop_registration = StopRegistrationOnDrop::default();
+        let registration_token = stop_registration.0.clone();
         let config = self.config.rudp.clone();
         let mut registration = self.runtime.spawn_blocking(move || {
             psengine_registry::remote::register(
@@ -181,27 +197,30 @@ impl RemoteConnector {
                 &registration_token,
             )
         });
-        let registered = loop {
+        let failure = loop {
+            if token.is_cancelled() {
+                break psengine_remote::RemoteError::Cancelled.into();
+            }
             tokio::select! {
-                result = &mut registration => break result.map_err(|e| format!("远程注册任务：{e}"))?.map_err(RemoteFailure::from)?,
+                result = &mut registration => {
+                    let registered = result.map_err(|e| format!("远程注册任务：{e}"))??;
+                    return Ok((registered, identity));
+                }
                 _ = tokio::time::sleep(Duration::from_millis(10)) => {},
             }
             if let Err(error) = renew(leases, token).await {
-                token.cancel();
-                let _ = registration.await;
-                return Err(error.into());
+                break error.into();
             }
             if let Err(error) = session
                 .poll_during(registration_deadline, Duration::from_millis(40), token)
                 .await
             {
-                token.cancel();
-                // blocking 操作共享取消令牌，等待退出以收回原端口。
-                let _ = registration.await;
-                return Err(error.into());
+                break error.into();
             }
         };
-        // 控制与数据端口继续使用同一次 PSN 会话的探测身份。
-        Ok((registered, identity))
+        // 保留外层取消状态和中断原因，等注册退出后再释放映射。
+        drop(stop_registration);
+        let _ = registration.await;
+        Err(failure)
     }
 }

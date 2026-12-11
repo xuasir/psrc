@@ -45,9 +45,6 @@ impl ControlProtocolState {
     pub(crate) fn set_identity(&mut self, identity: ControlSessionIdentity) {
         self.context.identity = Some(identity);
     }
-    pub(crate) fn confirm_remote_switch(&mut self) {
-        self.context.stream_switch_acknowledged = true;
-    }
     pub fn initial_messages(&self) -> Vec<ControlMessage> {
         feature_messages(
             self.context.options.keyboard,

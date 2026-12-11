@@ -53,6 +53,7 @@ impl PsnClient {
                 request = request.body(body.to_string());
             }
             let mut response = bounded(
+                operation,
                 async {
                     if let Some(observation) = observation {
                         self.submit_creation(&observation.context)?;
@@ -60,10 +61,17 @@ impl PsnClient {
                             .submitted
                             .store(true, std::sync::atomic::Ordering::Release);
                     }
-                    request
-                        .send()
-                        .await
-                        .map_err(|_| RemoteError::PsnTransport("HTTP请求"))
+                    request.send().await.map_err(|error| {
+                        // 连接尚未建立，本次 POST 没有到达 HTTP 服务。无响应或读正文失败仍属已提交。
+                        if error.is_connect() {
+                            if let Some(observation) = observation {
+                                observation
+                                    .submitted
+                                    .store(false, std::sync::atomic::Ordering::Release);
+                            }
+                        }
+                        http_transport_error(operation, error)
+                    })
                 },
                 deadline,
                 token,
@@ -76,6 +84,11 @@ impl PsnClient {
                     .await;
             }
             if status == 401 && !refresh {
+                if let Some(observation) = observation {
+                    observation
+                        .submitted
+                        .store(false, std::sync::atomic::Ordering::Release);
+                }
                 continue;
             }
             if status == 401 {
@@ -88,19 +101,26 @@ impl PsnClient {
                 return Err(RemoteError::Service(status));
             }
             return bounded(
+                operation,
                 async {
                     let mut bytes = Zeroizing::new(Vec::new());
                     while let Some(chunk) = response
                         .chunk()
                         .await
-                        .map_err(|_| RemoteError::PsnTransport("HTTP响应"))?
+                        .map_err(|error| http_transport_error(operation, error))?
                     {
                         if bytes.len() + chunk.len() > 1024 * 1024 {
                             return Err(RemoteError::Invalid("PSN HTTP响应超限"));
                         }
                         bytes.extend(chunk);
                     }
-                    if bytes.is_empty() {
+                    // 这几个写接口以 HTTP 状态确认，成功正文可以是纯文本。
+                    if bytes.is_empty()
+                        || matches!(
+                            operation,
+                            "start_ps5" | "start_ps4" | "session_message" | "delete_session"
+                        )
+                    {
                         Ok(Value::Null)
                     } else {
                         serde_json::from_slice(&bytes)
@@ -113,5 +133,13 @@ impl PsnClient {
             .await;
         }
         Err(RemoteError::Authorization)
+    }
+}
+
+fn http_transport_error(operation: &'static str, error: reqwest::Error) -> RemoteError {
+    if error.is_timeout() {
+        RemoteError::Timeout(operation)
+    } else {
+        RemoteError::PsnTransport(operation)
     }
 }

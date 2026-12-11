@@ -56,6 +56,7 @@ enum WorkerCommand {
     Pin(Zeroizing<String>),
     Control(ControlCommand),
     RemoteSwitch,
+    RemoteDataReady,
 }
 struct Active {
     _task: BackgroundTask,
@@ -84,7 +85,7 @@ pub struct LanControlSessionEngine {
     resume_attempts: u32,
     context: Option<ControlSessionContext>,
     options: ControlSessionOptions,
-    remote_switch_pending: bool,
+    remote_switch_requested: bool,
 }
 impl Default for LanControlSessionEngine {
     fn default() -> Self {
@@ -103,7 +104,7 @@ impl LanControlSessionEngine {
             resume_attempts: 0,
             context: None,
             options: ControlSessionOptions::default(),
-            remote_switch_pending: false,
+            remote_switch_requested: false,
         }
     }
     pub fn set_clock(&mut self, clock: app_core::ClockRef) {
@@ -120,7 +121,7 @@ impl LanControlSessionEngine {
     fn stop(&mut self) {
         self.active = None;
         self.context = None;
-        self.remote_switch_pending = false;
+        self.remote_switch_requested = false;
     }
     fn noop(&self) -> ControlSessionExecutionResult {
         ControlSessionExecutionResult::Noop {
@@ -230,10 +231,7 @@ impl LanControlSessionEngine {
                 self.resume_attempts = 0;
                 self.context = Some(context.clone());
             }
-            ControlSessionExecutionResult::ProtocolEvent { context, event, .. } => {
-                if matches!(event, ControlEvent::StreamSwitchAcknowledged) {
-                    self.remote_switch_pending = false;
-                }
+            ControlSessionExecutionResult::ProtocolEvent { context, .. } => {
                 self.context = Some(context.clone())
             }
             ControlSessionExecutionResult::Interrupted { .. } => {
@@ -256,15 +254,23 @@ impl ControlSessionEngine for LanControlSessionEngine {
         socket: std::net::UdpSocket,
         config: psengine_remote::rudp::Config,
     ) -> Result<(), ControlProtocolError> {
-        if self.active.is_some() {
-            return Err(ControlProtocolError::InvalidPhase(
-                "停止控制连接后可安装远程端口".into(),
-            ));
-        }
-        config.validate().map_err(io::remote_error)?;
-        socket.peer_addr().map_err(io::network)?;
-        self.transport = remote::TransportConfig::prepared(socket, config);
-        Ok(())
+        self.prepare_remote_socket(socket, config, None)
+    }
+    fn install_registered_socket(
+        &mut self,
+        socket: std::net::UdpSocket,
+        config: psengine_remote::rudp::Config,
+        seed: psengine_remote::rudp::HandshakeSeed,
+    ) -> Result<(), ControlProtocolError> {
+        self.prepare_remote_socket(socket, config, Some(seed))
+    }
+    fn remote_data_port_ready(&mut self) -> Result<(), ControlProtocolError> {
+        self.active
+            .as_ref()
+            .ok_or(ControlProtocolError::Unavailable)?
+            .commands
+            .try_send(WorkerCommand::RemoteDataReady)
+            .map_err(|_| ControlProtocolError::Unavailable)
     }
     fn request_remote_switch(&mut self) -> Result<(), ControlProtocolError> {
         LanControlSessionEngine::request_remote_switch(self)

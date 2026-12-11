@@ -63,6 +63,7 @@ struct PSNativeMediaMetadata: Decodable, Sendable {
     var concealment: Bool?
     var lostEnd: UInt16?
     var event: String?
+    var reason: String?
     var message: String?
     var text: String?
     var muted: Bool?
@@ -84,7 +85,8 @@ struct PSDecodedVideoFrame: @unchecked Sendable {
     let generation: UInt64
     let frame: UInt16
     let sequence: UInt64
-    let firstReceiveNs: UInt64
+    let measuredFirstReceiveNs: UInt64?
+    var firstReceiveNs: UInt64 { measuredFirstReceiveNs ?? decodeSubmittedNs }
     let decodeSubmittedNs: UInt64
     let decodeCompletedNs: UInt64
     let codec: String
@@ -93,10 +95,29 @@ struct PSDecodedVideoFrame: @unchecked Sendable {
 
 /// 有界原生统计窗口；呈现反馈与 GPU 完成分别记录。
 final class PSMediaStatistics: @unchecked Sendable {
-    struct Snapshot: Sendable {
+    struct Snapshot: Equatable, Sendable {
         var decoded: UInt64 = 0
         var submitted: UInt64 = 0
         var presented: UInt64 = 0
+        var renderEpoch: UInt64 = 0
+        var generatedPresented: UInt64 = 0
+        var generatedInEpoch = false
+        var generationPreference: String?
+        var generationLastSkip: String?
+        var generationMode: String?
+        var generationWorkWidth: Int?
+        var generationWorkHeight: Int?
+        var generatedMetalFXReduced = false
+        var flowGPUP95Ms: Double?
+        var sceneCut: UInt64 = 0
+        var generationExpired: UInt64 = 0
+        var sourceGap: UInt64 = 0
+        var phaseAheadReanchor: UInt64 = 0
+        var phaseBehindReanchor: UInt64 = 0
+        var generationPressureSkips: UInt64 = 0
+        var generationFailures: UInt64 = 0
+        var measuredLatencyCount: UInt64 = 0
+        var measuredLatencySumMs = 0.0
         var decoderRejected: UInt64 = 0
         var decoderDropped: UInt64 = 0
         var staleFrames: UInt64 = 0
@@ -107,6 +128,9 @@ final class PSMediaStatistics: @unchecked Sendable {
         var decodeP95Ms: Double = 0
         var receiveToSubmitP95Ms: Double = 0
         var submitToPresentP95Ms: Double = 0
+        var drawableWaitP95Ms: Double?
+        var gpuExecutionP95Ms: Double?
+        var lastGPUTimeNs: UInt64?
         var fps: Double = 0
         var pendingAgeMs: Double = 0
         var inFlight: Int = 0
@@ -114,6 +138,17 @@ final class PSMediaStatistics: @unchecked Sendable {
         var width: Int = 0
         var height: Int = 0
         var pixelFormat: OSType = 0
+        var codec: String?
+        var outputWidth = 0
+        var outputHeight = 0
+        var metalFXActive: Bool?
+        var lastDecodeNs: UInt64?
+        var lastSubmitNs: UInt64?
+        var lastTimedSubmitNs: UInt64?
+        var lastPresentNs: UInt64?
+        var localLatencyMeanMs: Double?
+        var localLatencyP95Ms: Double?
+        var localLatencySamples = 0
         var presentationSource: String = "drawablePresented"
         var displayTicks: UInt64 = 0
         var cadenceSource: String = "none"
@@ -124,46 +159,161 @@ final class PSMediaStatistics: @unchecked Sendable {
     private var decodeTimes: [Double] = []
     private var submissionTimes: [Double] = []
     private var presentationTimes: [Double] = []
+    private var drawableWaits: [Double] = []
+    private var gpuTimes: [Double] = []
+    private var flowTimes: [Double] = []
     private var frameTimes: [UInt64] = []
+    private var localLatencies: [(at: UInt64, ms: Double)] = []
+    private var activeGeneration: UInt64?
+    private var activeRenderEpoch: UInt64 = 0
+
+    typealias FrameObserver = @Sendable (_ stage: String, _ generation: UInt64, _ sequence: UInt64, _ count: UInt64, _ atNs: UInt64, _ durationMs: Double?) -> Void
+    private let observer: FrameObserver?
+    init(observer: FrameObserver? = nil) { self.observer = observer }
 
     func update(_ action: (inout Snapshot) -> Void) { lock.withLock { action(&value) } }
-    func decoded(_ frame: PSDecodedVideoFrame) {
+    func beginGeneration(_ generation: UInt64) {
         lock.withLock {
+            activeGeneration = generation
+            decodeTimes.removeAll(keepingCapacity: true)
+            value.lastDecodeNs = nil
+            value.width = 0; value.height = 0; value.pixelFormat = 0; value.codec = nil
+        }
+    }
+    func beginRenderEpoch(_ epoch: UInt64) {
+        lock.withLock {
+            activeRenderEpoch = epoch
+            value.renderEpoch = epoch
+            value.generatedInEpoch = false
+            flowTimes.removeAll(keepingCapacity: true)
+            submissionTimes.removeAll(keepingCapacity: true)
+            presentationTimes.removeAll(keepingCapacity: true)
+            drawableWaits.removeAll(keepingCapacity: true)
+            gpuTimes.removeAll(keepingCapacity: true)
+            frameTimes.removeAll(keepingCapacity: true)
+            localLatencies.removeAll(keepingCapacity: true)
+            value.lastSubmitNs = nil; value.lastTimedSubmitNs = nil; value.lastPresentNs = nil
+            value.lastGPUTimeNs = nil
+            value.outputWidth = 0; value.outputHeight = 0; value.metalFXActive = nil
+        }
+    }
+    func decoded(_ frame: PSDecodedVideoFrame) {
+        let count: UInt64? = lock.withLock {
+            guard activeGeneration == nil || activeGeneration == frame.generation else { return nil }
             value.decoded += 1
             value.width = CVPixelBufferGetWidth(frame.pixelBuffer)
             value.height = CVPixelBufferGetHeight(frame.pixelBuffer)
             value.pixelFormat = CVPixelBufferGetPixelFormatType(frame.pixelBuffer)
+            switch CMFormatDescriptionGetMediaSubType(frame.format) {
+            case kCMVideoCodecType_H264: value.codec = "H.264"
+            case kCMVideoCodecType_HEVC: value.codec = "HEVC"
+            default: value.codec = nil
+            }
+            value.lastDecodeNs = frame.decodeCompletedNs
             Self.append(Double(frame.decodeCompletedNs - min(frame.decodeCompletedNs, frame.decodeSubmittedNs)) / 1_000_000, to: &decodeTimes)
+            return value.decoded
         }
+        if let count { observer?("videoDecoded", frame.generation, frame.sequence, count, frame.decodeCompletedNs, nil) }
     }
-    func submitted(_ frame: PSDecodedVideoFrame, at now: UInt64, passes: UInt64) {
-        lock.withLock {
+    func submitted(_ frame: PSDecodedVideoFrame, at now: UInt64, passes: UInt64, epoch: UInt64,
+                   width: Int, height: Int, metalFX: Bool, drawableWaitNs: UInt64) -> UInt64? {
+        let waitMs = Double(drawableWaitNs) / 1_000_000
+        let count: UInt64? = lock.withLock {
+            guard epoch == activeRenderEpoch else { return nil }
             value.submitted += 1
             value.gpuPasses += passes
+            value.outputWidth = width; value.outputHeight = height; value.metalFXActive = metalFX
+            value.lastSubmitNs = now
+            Self.append(waitMs, to: &drawableWaits)
             value.pendingAgeMs = Double(now - min(now, frame.firstReceiveNs)) / 1_000_000
-            Self.append(value.pendingAgeMs, to: &submissionTimes)
+            if let received = frame.measuredFirstReceiveNs, received <= now {
+                Self.append(value.pendingAgeMs, to: &submissionTimes)
+                value.lastTimedSubmitNs = now
+            }
+            return value.submitted
         }
+        if let count { observer?("displaySubmit", frame.generation, frame.sequence, count, now, waitMs) }
+        return count
     }
-    func presented(submittedNs: UInt64, at now: UInt64) {
-        lock.withLock {
+    func gpuCompleted(start: Double, end: Double, epoch: UInt64, frame: PSDecodedVideoFrame, submission: UInt64) {
+        // GPU 起止同属 Metal 时钟，只取差值；设备未提供计时时保留缺测。
+        guard start.isFinite, end.isFinite, start > 0, end > start else { return }
+        let ms = (end - start) * 1_000
+        let now = psrc_media_clock_ns()
+        let accepted = lock.withLock {
+            guard epoch == activeRenderEpoch else { return false }
+            Self.append(ms, to: &gpuTimes)
+            value.lastGPUTimeNs = now
+            return true
+        }
+        if accepted { observer?("displayGPUCompleted", frame.generation, frame.sequence, submission, now, ms) }
+    }
+    func presented(_ frame: PSDecodedVideoFrame, submittedNs: UInt64, at now: UInt64, epoch: UInt64) {
+        let count: UInt64? = lock.withLock {
+            guard epoch == activeRenderEpoch else { return nil }
             value.presented += 1
+            value.lastPresentNs = now
             Self.append(Double(now - min(now, submittedNs)) / 1_000_000, to: &presentationTimes)
+            // 同一个已呈现原帧携带 Rust 单调时钟的首包时间；旧包缺少时间时仍可正常播放。
+            if let received = frame.measuredFirstReceiveNs, received <= submittedNs, submittedNs <= now {
+                if localLatencies.count == 256 { localLatencies.removeFirst() }
+                let latency = Double(now - received) / 1_000_000
+                localLatencies.append((now, latency))
+                value.measuredLatencySumMs += latency
+                value.measuredLatencyCount += 1
+            }
             frameTimes.append(now)
             frameTimes.removeAll { $0 < now.saturatingSubtract(2_000_000_000) }
+            return value.presented
+        }
+        if let count { observer?("displayPresent", frame.generation, frame.sequence, count, now, nil) }
+    }
+    func generatedPresented(epoch: UInt64) {
+        lock.withLock {
+            guard activeRenderEpoch == epoch else { return }
+            value.generatedPresented += 1
+            value.generatedInEpoch = true
         }
     }
-    func snapshot() -> Snapshot {
-        lock.withLock {
+    func flowCompleted(ms: Double) { lock.withLock { Self.append(ms, to: &flowTimes) } }
+
+    // 在同一取包时刻冻结计数与窗口，排序留给统计消费者。
+    struct Sample: Sendable {
+        fileprivate let value: Snapshot
+        fileprivate let decode, submission, presentation, drawable, gpu, flow: [Double]
+        fileprivate let frames: [UInt64]
+        fileprivate let latencies: [(at: UInt64, ms: Double)]
+
+        func snapshot() -> Snapshot {
             var result = value
-            result.decodeP95Ms = Self.percentile(decodeTimes)
-            result.receiveToSubmitP95Ms = Self.percentile(submissionTimes)
-            result.submitToPresentP95Ms = Self.percentile(presentationTimes)
-            if let first = frameTimes.first, let last = frameTimes.last, last > first {
-                result.fps = Double(frameTimes.count - 1) * 1_000_000_000 / Double(last - first)
+            if !latencies.isEmpty {
+                let values = latencies.map(\.ms)
+                result.localLatencySamples = values.count
+                result.localLatencyMeanMs = values.reduce(0, +) / Double(values.count)
+                result.localLatencyP95Ms = percentile(values)
+            }
+            result.flowGPUP95Ms = flow.isEmpty ? nil : percentile(flow)
+            result.decodeP95Ms = percentile(decode)
+            result.receiveToSubmitP95Ms = percentile(submission)
+            result.submitToPresentP95Ms = percentile(presentation)
+            result.drawableWaitP95Ms = drawable.isEmpty ? nil : percentile(drawable)
+            result.gpuExecutionP95Ms = gpu.isEmpty ? nil : percentile(gpu)
+            if let first = frames.first, let last = frames.last, last > first {
+                result.fps = Double(frames.count - 1) * 1_000_000_000 / Double(last - first)
             }
             return result
         }
     }
+    func sample() -> Sample {
+        lock.withLock {
+            let now = psrc_media_clock_ns()
+            frameTimes.removeAll { $0 < now.saturatingSubtract(2_000_000_000) }
+            localLatencies.removeAll { $0.at < now.saturatingSubtract(5_000_000_000) }
+            return Sample(value: value, decode: decodeTimes, submission: submissionTimes, presentation: presentationTimes,
+                          drawable: drawableWaits, gpu: gpuTimes, flow: flowTimes, frames: frameTimes, latencies: localLatencies)
+        }
+    }
+    func snapshot() -> Snapshot { sample().snapshot() }
     private static func append(_ value: Double, to values: inout [Double]) {
         if values.count == 256 { values.removeFirst() }
         values.append(value)

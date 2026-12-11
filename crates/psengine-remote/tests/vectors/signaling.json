@@ -19,5 +19,10 @@
     }
   ],
   "customData1":"QUFjT0ZSd2pLakU0UDBaTlZGdGlhUT09",
-  "customDecoded":"00070e151c232a31383f464d545b6269"
+  "customDecoded":"00070e151c232a31383f464d545b6269",
+  "portExchange":{
+    "reference":"43728af2e639",
+    "hostSids":[22,33],
+    "clientMessages":[["OFFER",2,0],["ACCEPT",3,22],["OFFER",5,22],["ACCEPT",6,33]]
+  }
 }

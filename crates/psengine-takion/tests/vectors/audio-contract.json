@@ -43,7 +43,7 @@
       "reference": {
         "error": 0,
         "unit_size": 40,
-        "sends": 1,
+        "sends": 3,
         "output": "030000000100022821050000000000000000005a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
       }
     },
@@ -93,7 +93,7 @@
       "reference": {
         "error": 0,
         "unit_size": 40,
-        "sends": 1,
+        "sends": 3,
         "output": "03000000010002282105000000000000000000005a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
       }
     },
@@ -153,5 +153,23 @@
         "output": "20080002ee0000004b0000000001"
       }
     }
-  ]
+  ],
+  "microphone_capture": {
+    "commit": "43728af2e639fecb8a7af1cd68c29820a40de973",
+    "method": "Three submissions per length. Output is the first packet with the encrypted fields opened and the MAC and key position cleared.",
+    "four_unit_headers": {
+      "PS4": [
+        "03000000010002282105398a903c0000000000",
+        "030001000200022821051630f93d0000009000",
+        "030002000300022821051f1b8ea70000012000",
+        "030003000400022821055866f8fd000001b000"
+      ],
+      "PS5": [
+        "03000000010002282105f4018782000000000000",
+        "0300010002000228210522bd522f000000900000",
+        "030002000300022821050d2776df000001200000",
+        "0300030004000228210569d68a0e000001b00000"
+      ]
+    }
+  }
 }

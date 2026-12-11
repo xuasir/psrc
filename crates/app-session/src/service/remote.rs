@@ -9,10 +9,12 @@ pub(super) enum RemoteStage {
     PreparingControl,
     Control,
     PreparingData,
+    AwaitingIdentity,
     Probing,
     Switching,
     Media,
     Interrupted,
+    StartUnconfirmed,
 }
 pub(super) struct RemoteState {
     target: RemoteTarget,
@@ -135,14 +137,15 @@ impl<A: SessionAdapter + SessionAdapterExt> SessionService<A> {
     }
     pub(super) fn resume_remote(&mut self) -> Result<app_core::SessionActionResult, SessionError> {
         let remote = self.remote.as_ref().ok_or(SessionError::Unavailable)?;
-        if remote.stage != RemoteStage::Interrupted || remote.attempts >= 3 {
+        let manual_start = remote.stage == RemoteStage::StartUnconfirmed;
+        if !manual_start && (remote.stage != RemoteStage::Interrupted || remote.attempts >= 3) {
             return Err(SessionError::InvalidOperation(
                 "远程中断后可恢复，最多尝试三次".into(),
             ));
         }
         let task = self.start_remote_task(remote.target.clone())?;
         let remote = self.remote.as_mut().unwrap();
-        remote.attempts += 1;
+        remote.attempts = if manual_start { 0 } else { remote.attempts + 1 };
         remote.stage = RemoteStage::PreparingControl;
         remote.task = Some(task);
         self.control_engine
@@ -236,7 +239,7 @@ impl<A: SessionAdapter + SessionAdapterExt> SessionService<A> {
                     .ok_or(SessionError::Unavailable)?
                     .rudp_config();
                 self.control_engine
-                    .install_remote_socket(result.socket, rudp)
+                    .install_registered_socket(result.socket, rudp, result.next_handshake)
                     .map_err(Self::map_control_error)?;
                 self.latest_registration_record = Some(saved);
                 self.latest_launch_request = Some(launch.clone());
@@ -262,21 +265,44 @@ impl<A: SessionAdapter + SessionAdapterExt> SessionService<A> {
                         "远程数据结果阶段冲突".into(),
                     ));
                 }
-                let context = self
-                    .control_engine
-                    .control_context()
-                    .ok_or(SessionError::Unavailable)?;
                 self.media_engine
                     .install_remote_socket(socket)
                     .map_err(|e| SessionError::InvalidOperation(e.to_string()))?;
-                self.remote.as_mut().unwrap().stage = RemoteStage::Probing;
-                self.start_media_after_control(&context)?;
+                if self.snapshot.control_ready {
+                    self.start_remote_probe()?;
+                } else {
+                    self.remote.as_mut().unwrap().stage = RemoteStage::AwaitingIdentity;
+                    self.control_engine
+                        .remote_data_port_ready()
+                        .map_err(Self::map_control_error)?;
+                }
             }
             RemoteEvent::Failed(reason) => self.remote_failed(reason),
+            RemoteEvent::StartUnconfirmed(reason) => {
+                self.remote_failed(reason);
+                self.remote.as_mut().ok_or(SessionError::Unavailable)?.stage =
+                    RemoteStage::StartUnconfirmed;
+                self.snapshot.recovery.interrupted = false;
+            }
         }
         Ok(())
     }
     pub(super) fn remote_control_ready(&mut self) -> Result<(), SessionError> {
+        match self.remote.as_ref().ok_or(SessionError::Unavailable)?.stage {
+            RemoteStage::PreparingData => Ok(()),
+            RemoteStage::AwaitingIdentity => self.start_remote_probe(),
+            _ => self.request_remote_data_port(),
+        }
+    }
+    fn start_remote_probe(&mut self) -> Result<(), SessionError> {
+        let context = self
+            .control_engine
+            .control_context()
+            .ok_or(SessionError::Unavailable)?;
+        self.remote.as_mut().ok_or(SessionError::Unavailable)?.stage = RemoteStage::Probing;
+        self.start_media_after_control(&context)
+    }
+    pub(super) fn request_remote_data_port(&mut self) -> Result<(), SessionError> {
         let remote = self.remote.as_mut().ok_or(SessionError::Unavailable)?;
         if remote.stage != RemoteStage::Control || !self.media_engine.enabled() {
             return Err(SessionError::InvalidOperation(
@@ -290,7 +316,7 @@ impl<A: SessionAdapter + SessionAdapterExt> SessionService<A> {
             .request_data()
             .map_err(SessionError::InvalidOperation)?;
         remote.stage = RemoteStage::PreparingData;
-        self.snapshot.message = Some("远程控制登录就绪，正在协商数据端口".into());
+        self.snapshot.message = Some("正在协商远程数据端口".into());
         Ok(())
     }
     pub(super) fn remote_probed(&mut self) -> Result<(), SessionError> {

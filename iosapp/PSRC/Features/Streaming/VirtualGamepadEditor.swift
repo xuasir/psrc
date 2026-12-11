@@ -41,17 +41,20 @@ struct PSVirtualGamepadEditor: View {
                     dismiss()
                 }
                 .psFont(.body, weight: .semibold)
-                .foregroundStyle(PSThemePalette.onBrand)
-                .padding(.horizontal, 16).frame(minHeight: 44)
-                .background(PSThemePalette.brand, in: Capsule())
+                .buttonStyle(PSStreamingTextButtonStyle(prominent: true))
                 .accessibilityIdentifier("virtual-layout-save")
             }
             HStack(spacing: 12) {
-                Picker(psLocalizedString("controller.layout.orientation"), selection: $orientation) {
-                    ForEach(PSVirtualLayoutOrientation.allCases) { value in
-                        Text(orientationLabel(value)).tag(value)
-                    }
-                }.pickerStyle(.segmented).frame(maxWidth: 240)
+                ForEach(PSVirtualLayoutOrientation.allCases) { value in
+                    Button(orientationLabel(value)) { orientation = value }
+                        .psFont(.subheadline, weight: orientation == value ? .semibold : .regular)
+                        .foregroundStyle(orientation == value ? PSThemePalette.darkBrandAccent : PSThemePalette.darkTextSecondary)
+                        .padding(.horizontal, 8).frame(minHeight: 44)
+                        .overlay(alignment: .bottom) {
+                            Capsule().fill(PSThemePalette.darkBrandAccent).frame(height: 2).opacity(orientation == value ? 1 : 0)
+                        }
+                        .accessibilityAddTraits(orientation == value ? .isSelected : [])
+                }
                 Spacer(minLength: 0)
                 if style == .dualSense {
                     Menu {
@@ -81,7 +84,6 @@ struct PSVirtualGamepadEditor: View {
                     onInput: controllerStore.applyVirtualInput
                 )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(PSThemePalette.darkCanvas, in: RoundedRectangle(cornerRadius: PSLayoutPolicy.cardRadius))
             .accessibilityIdentifier("virtual-layout-canvas")
             Text(psLocalizedString(testing ? "controller.layout.test_hint" : "controller.layout.edit_hint"))
                 .psFont(.caption).foregroundStyle(PSThemePalette.darkTextSecondary)
@@ -98,7 +100,6 @@ struct PSVirtualGamepadEditor: View {
                 } label: {
                     Label(psLocalizedString("controller.layout.properties"), systemImage: "slider.horizontal.3")
                         .psFont(.subheadline, weight: .semibold).padding(.horizontal, 14).frame(minHeight: 44)
-                        .background(PSThemePalette.darkBrandAccent.opacity(0.12), in: Capsule())
                 }.foregroundStyle(PSThemePalette.darkBrandAccent)
                 .accessibilityIdentifier("virtual-layout-properties")
             }
@@ -112,66 +113,55 @@ struct PSVirtualGamepadEditor: View {
         .background { PSThemeBackground(forceDark: true) }
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled()
-        .sheet(isPresented: $showsInspector) { inspector.presentationDetents([.medium, .large]) }
+        .overlay {
+            if showsInspector {
+                PSStreamingOverlayBackdrop(emphasized: true)
+                PSStreamingOverlayPage(title: psLocalizedString("controller.layout.properties"), onClose: {
+                    history.endChange(); showsInspector = false
+                }) { inspector }
+                .accessibilityIdentifier("virtual-layout-inspector")
+            }
+        }
         .onChange(of: orientation) { _, _ in history.endChange(); controllerStore.resetVirtualInput() }
         .onDisappear { controllerStore.resetVirtualInput() }
     }
 
     private var inspector: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    if style == .fusion {
-                        PSSettingsGroup { fusionGuide }
-                    }
-                    Text(psLocalizedString("controller.layout.global_settings"))
-                        .psFont(.headline, weight: .semibold).frame(maxWidth: .infinity, alignment: .leading)
-                    PSSettingsGroup {
-                        editorSlider("controller.touch.scale", value: Binding(
-                            get: { history.scale }, set: { history.updateScale($0) }), range: 0.75...1.3)
-                        editorSlider("controller.touch.opacity", value: Binding(
-                            get: { history.opacity }, set: { history.updateOpacity($0) }), range: 0.25...1)
-                    }
-                    Picker(psLocalizedString("controller.layout.control"), selection: $selectedID) {
-                        ForEach(controls, id: \.id) { control in Text(control.label).tag(control.id) }
-                    }.pickerStyle(.menu).frame(minHeight: 44)
-                    if let control = controls.first(where: { $0.id == selectedID }) {
-                        let placement = history.draft[orientation].controls[selectedID] ?? .init()
-                        let isRegion = control.inputRegion != nil
-                        PSSettingsGroup {
-                            if !isRegion {
-                                let safe = PSVirtualGamepadGeometry.safeBounds(size: referenceSize, insets: .zero)
-                                optionalSlider("controller.layout.position_x", field: \.x,
-                                               fallback: (control.frame.midX - safe.minX) / safe.width, range: 0...1)
-                                optionalSlider("controller.layout.position_y", field: \.y,
-                                               fallback: (control.frame.midY - safe.minY) / safe.height, range: 0...1)
-                            }
-                            Toggle(psLocalizedString(isRegion ? "controller.layout.fusion.region_enabled" : "controller.layout.visible"), isOn: Binding(
-                                get: { !placement.hidden },
-                                set: { visible in change { var value = $0.controls[selectedID] ?? .init(); value.hidden = !visible; $0.controls[selectedID] = value } }
-                            )).padding(16).tint(PSThemePalette.brandAccent)
-                        }
-                    }
-                    if hasOverlap {
-                        Label(psLocalizedString("controller.layout.overlap_hint"), systemImage: "square.on.square")
-                            .psFont(.caption).foregroundStyle(PSThemePalette.warning)
-                    }
-                    Button(psLocalizedString("controller.layout.reset_control")) { change { $0.controls.removeValue(forKey: selectedID) } }
-                        .frame(minHeight: 44)
-                    Button(psLocalizedString("controller.layout.reset_orientation")) { change { $0 = .init() } }
-                        .frame(minHeight: 44)
-                }.padding(20)
-            }
-            .psThemeCanvas()
-            .navigationTitle(psLocalizedString("controller.layout.properties"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { history.endChange(); showsInspector = false } label: { Image(systemName: "xmark").frame(minWidth: 44, minHeight: 44) }
-                        .accessibilityLabel(psLocalizedString("common.close"))
+        VStack(alignment: .leading, spacing: 20) {
+            if style == .fusion { fusionGuide }
+            Text(psLocalizedString("controller.layout.global_settings"))
+                .psFont(.caption, weight: .semibold).foregroundStyle(PSThemePalette.darkBrandAccent)
+            editorSlider("controller.touch.scale", value: Binding(
+                get: { history.scale }, set: { history.updateScale($0) }), range: 0.75...1.3)
+            editorSlider("controller.touch.opacity", value: Binding(
+                get: { history.opacity }, set: { history.updateOpacity($0) }), range: 0.25...1)
+            Picker(psLocalizedString("controller.layout.control"), selection: $selectedID) {
+                ForEach(controls, id: \.id) { control in Text(control.label).tag(control.id) }
+            }.pickerStyle(.menu).frame(minHeight: 44).tint(PSThemePalette.darkBrandAccent)
+            if let control = controls.first(where: { $0.id == selectedID }) {
+                let placement = history.draft[orientation].controls[selectedID] ?? .init()
+                let isRegion = control.inputRegion != nil
+                if !isRegion {
+                    let safe = PSVirtualGamepadGeometry.safeBounds(size: referenceSize, insets: .zero)
+                    optionalSlider("controller.layout.position_x", field: \.x,
+                                   fallback: (control.frame.midX - safe.minX) / safe.width, range: 0...1)
+                    optionalSlider("controller.layout.position_y", field: \.y,
+                                   fallback: (control.frame.midY - safe.minY) / safe.height, range: 0...1)
                 }
+                Toggle(psLocalizedString(isRegion ? "controller.layout.fusion.region_enabled" : "controller.layout.visible"), isOn: Binding(
+                    get: { !placement.hidden },
+                    set: { visible in change { var value = $0.controls[selectedID] ?? .init(); value.hidden = !visible; $0.controls[selectedID] = value } }
+                )).psFont(.body).frame(minHeight: 44).tint(PSThemePalette.darkBrandAccent)
             }
-        }.preferredColorScheme(.dark)
+            if hasOverlap {
+                Label(psLocalizedString("controller.layout.overlap_hint"), systemImage: "square.on.square")
+                    .psFont(.caption).foregroundStyle(PSThemePalette.darkWarning)
+            }
+            Button(psLocalizedString("controller.layout.reset_control")) { change { $0.controls.removeValue(forKey: selectedID) } }
+                .buttonStyle(PSStreamingTextButtonStyle())
+            Button(psLocalizedString("controller.layout.reset_orientation")) { change { $0 = .init() } }
+                .buttonStyle(PSStreamingTextButtonStyle())
+        }.foregroundStyle(PSThemePalette.darkTextPrimary)
     }
 
     private var fusionGuide: some View {
@@ -182,19 +172,18 @@ struct PSVirtualGamepadEditor: View {
                 Text(psLocalizedString("controller.layout.fusion.touchpad_hint"))
             }
             .psFont(.subheadline)
-            .foregroundStyle(PSThemePalette.textSecondary)
+            .foregroundStyle(PSThemePalette.darkTextSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.bottom, PSLayoutPolicy.rowInset)
+            .padding(.bottom, 8)
         } label: {
             Label(psLocalizedString("controller.layout.fusion.guide"), systemImage: "questionmark.circle")
                 .psFont(.body)
-                .foregroundStyle(PSThemePalette.textPrimary)
+                .foregroundStyle(PSThemePalette.darkTextPrimary)
                 .frame(maxWidth: .infinity, minHeight: PSControlMetrics.minimumHitTarget, alignment: .leading)
                 .contentShape(Rectangle())
         }
-        .tint(PSThemePalette.brandAccent)
-        .padding(.horizontal, PSLayoutPolicy.rowInset)
+        .tint(PSThemePalette.darkBrandAccent)
     }
 
     private var hasOverlap: Bool {
@@ -229,15 +218,18 @@ struct PSVirtualGamepadEditor: View {
             HStack {
                 Text(psLocalizedString(title)).psFont(.subheadline)
                 Spacer()
-                Text("\(Int(value.wrappedValue * 100))%").psFont(.caption).monospacedDigit().foregroundStyle(PSThemePalette.textSecondary)
+                Text("\(Int(value.wrappedValue * 100))%").psFont(.caption).monospacedDigit().foregroundStyle(PSThemePalette.darkTextSecondary)
             }
             Slider(value: value, in: range) { active in if active { history.beginChange() } else { history.endChange() } }
-                .tint(PSThemePalette.brandAccent).frame(minHeight: 44)
+                .tint(PSThemePalette.darkBrandAccent).frame(minHeight: 44)
                 .accessibilityLabel(psLocalizedString(title))
-        }.padding(16)
+        }.padding(.vertical, 4)
     }
     private func tool(_ icon: String, label: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).frame(width: 44, height: 44) }
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 18, weight: .medium)).frame(width: 44, height: 44)
+                .background(PSThemePalette.darkCanvas.opacity(0.28), in: Circle())
+        }.buttonStyle(.plain)
             .foregroundStyle(PSThemePalette.darkTextPrimary).disabled(disabled)
             .accessibilityLabel(psLocalizedString(label))
     }

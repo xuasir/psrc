@@ -88,13 +88,7 @@ async fn psn_rejection_keeps_interface_diagnostics_and_releases_prepared_candida
         .await
         .unwrap();
         for result in cleanup_result {
-            if deleted == 0 {
-                assert!(result
-                    .unwrap_err()
-                    .contains(&format!("interface={interface}")));
-            } else {
-                result.unwrap();
-            }
+            result.unwrap();
         }
         assert_eq!(server.deleted(), deleted);
         assert!(server.client.pending_creations().is_empty());

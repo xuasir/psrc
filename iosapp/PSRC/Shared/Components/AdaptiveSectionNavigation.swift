@@ -581,6 +581,7 @@ struct PSSettingsForm<Content: View>: View {
 
 struct PSSettingsToggle: View {
     @Environment(\.psInGroupedSurface) private var inGroupedSurface
+    @Environment(\.psInteractionHaptics) private var interactionHaptics
     let title: String
     var subtitle: String? = nil
     var systemImage: String? = nil
@@ -589,6 +590,7 @@ struct PSSettingsToggle: View {
     var body: some View {
         Button {
             isOn.toggle()
+            if interactionHaptics { UISelectionFeedbackGenerator().selectionChanged() }
         } label: {
             HStack(alignment: .center, spacing: 12) {
                 if let systemImage {
@@ -638,6 +640,7 @@ struct PSSettingsToggle: View {
 
 struct PSSettingsPicker<Option: Hashable & Identifiable>: View {
     @Environment(\.psInGroupedSurface) private var inGroupedSurface
+    @Environment(\.psInteractionHaptics) private var interactionHaptics
     let title: String
     var systemImage: String? = nil
     let options: [Option]
@@ -648,7 +651,10 @@ struct PSSettingsPicker<Option: Hashable & Identifiable>: View {
         Menu {
             ForEach(options) { option in
                 Button {
-                    selection = option
+                    if selection != option {
+                        selection = option
+                        if interactionHaptics { UISelectionFeedbackGenerator().selectionChanged() }
+                    }
                 } label: {
                     if option == selection {
                         Label(optionLabel(option), systemImage: "checkmark")
@@ -1037,6 +1043,7 @@ struct PSContentSearch: View {
 }
 
 struct PSSegmentedFilter<Option: Hashable & Identifiable>: View {
+    @Environment(\.psInteractionHaptics) private var interactionHaptics
     let options: [Option]
     @Binding var selection: Option
     let label: (Option) -> String
@@ -1046,8 +1053,11 @@ struct PSSegmentedFilter<Option: Hashable & Identifiable>: View {
             ForEach(options) { option in
                 let isSelected = option == selection
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        selection = option
+                    if selection != option {
+                        if interactionHaptics { UISelectionFeedbackGenerator().selectionChanged() }
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            selection = option
+                        }
                     }
                 } label: {
                     Text(label(option))
@@ -1082,13 +1092,19 @@ struct PSSegmentedFilter<Option: Hashable & Identifiable>: View {
 private struct PSNavigationExitGuardKey: EnvironmentKey {
     static let defaultValue: (@MainActor @Sendable () -> Bool)? = nil
 }
+private struct PSInteractionHapticsKey: EnvironmentKey {
+    static let defaultValue: Bool = true
+}
 extension EnvironmentValues {
     var psNavigationExitGuard: (@MainActor @Sendable () -> Bool)? {
         get { self[PSNavigationExitGuardKey.self] }
         set { self[PSNavigationExitGuardKey.self] = newValue }
     }
+    var psInteractionHaptics: Bool {
+        get { self[PSInteractionHapticsKey.self] }
+        set { self[PSInteractionHapticsKey.self] = newValue }
+    }
 }
-
 struct PSStepperRow: View {
     @Environment(\.psInGroupedSurface) private var inGroupedSurface
     let title: String

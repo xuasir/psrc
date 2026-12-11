@@ -31,12 +31,12 @@ final class PSVideoDecoder: @unchecked Sendable {
         let decoderEpoch: UInt64
         let frame: UInt16
         let sequence: UInt64
-        let firstReceiveNs: UInt64
+        let firstReceiveNs: UInt64?
         let submittedNs: UInt64
         let format: CMVideoFormatDescription
         let codec: String
         let fps: Int
-        init(decoder: PSVideoDecoder, generation: UInt64, decoderEpoch: UInt64, frame: UInt16, sequence: UInt64, received: UInt64, format: CMVideoFormatDescription, codec: String, fps: Int) {
+        init(decoder: PSVideoDecoder, generation: UInt64, decoderEpoch: UInt64, frame: UInt16, sequence: UInt64, received: UInt64?, format: CMVideoFormatDescription, codec: String, fps: Int) {
             self.decoder = decoder; self.generation = generation; self.frame = frame; self.sequence = sequence
             self.decoderEpoch = decoderEpoch
             firstReceiveNs = received; submittedNs = psrc_media_clock_ns(); self.format = format; self.codec = codec; self.fps = fps
@@ -151,7 +151,7 @@ final class PSVideoDecoder: @unchecked Sendable {
             return decoderEpoch
         }
         guard let epoch else { return }
-        let context = Context(decoder: self, generation: packet.generation, decoderEpoch: epoch, frame: frame, sequence: nextSequence, received: packet.metadata.firstReceiveNs ?? psrc_media_clock_ns(), format: currentFormat, codec: profile.codec, fps: profile.fps)
+        let context = Context(decoder: self, generation: packet.generation, decoderEpoch: epoch, frame: frame, sequence: nextSequence, received: packet.metadata.firstReceiveNs, format: currentFormat, codec: profile.codec, fps: profile.fps)
         let pointer = Unmanaged.passRetained(context).toOpaque()
         statistics.update { $0.compressedInputCopies += 1; $0.decodeQueueDepth = lock.withLock { inFlight } }
         var flags = VTDecodeInfoFlags()
@@ -235,7 +235,7 @@ final class PSVideoDecoder: @unchecked Sendable {
             handleFailure(PSMediaError.hardwareDecode(status), frame: context.frame, generation: context.generation, epoch: context.decoderEpoch)
             return
         }
-        let frame = PSDecodedVideoFrame(pixelBuffer: buffer, format: context.format, generation: context.generation, frame: context.frame, sequence: context.sequence, firstReceiveNs: context.firstReceiveNs, decodeSubmittedNs: context.submittedNs, decodeCompletedNs: psrc_media_clock_ns(), codec: context.codec, duration: 1 / Double(context.fps))
+        let frame = PSDecodedVideoFrame(pixelBuffer: buffer, format: context.format, generation: context.generation, frame: context.frame, sequence: context.sequence, measuredFirstReceiveNs: context.firstReceiveNs, decodeSubmittedNs: context.submittedNs, decodeCompletedNs: psrc_media_clock_ns(), codec: context.codec, duration: 1 / Double(context.fps))
         statistics.decoded(frame)
         output(frame)
     }

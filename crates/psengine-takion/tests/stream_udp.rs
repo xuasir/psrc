@@ -37,7 +37,7 @@ fn real_worker_assembles_fec_and_sends_authenticated_input_microphone_congestion
         send_device(&mut h);
         h.send_av(false, 4, &[8, 9, 10], TakionVersion::Ps5);
         let mut pulse = Vec::new();
-        let mut mic = false;
+        let mut mic_count = 0;
         let mut congestion = false;
         let mut state = false;
         loop {
@@ -48,7 +48,8 @@ fn real_worker_assembles_fec_and_sends_authenticated_input_microphone_congestion
                     while let Some(m) = h.take_message() {
                         if matches!(m, Message::Disconnect { .. }) {
                             assert_eq!(pulse, [255, 0]);
-                            assert!(mic && congestion && state);
+                            assert_eq!(mic_count, 3);
+                            assert!(congestion && state);
                             return;
                         }
                     }
@@ -61,10 +62,16 @@ fn real_worker_assembles_fec_and_sends_authenticated_input_microphone_congestion
                         state = true;
                     } else {
                         let events = HistoryEvent::decode_all(&opened.bytes[12..]).unwrap();
+                        assert_eq!(usize::from(b[3]) + 1, events.len());
                         let HistoryEvent::Button { index: 0, value } = events[0] else {
                             panic!()
                         };
-                        pulse.push(value);
+                        let seq = u16::from_be_bytes([b[1], b[2]]) as usize;
+                        if seq == pulse.len() {
+                            pulse.push(value);
+                        } else {
+                            assert_eq!(pulse[seq], value);
+                        }
                     }
                 }
                 3 => {
@@ -84,10 +91,11 @@ fn real_worker_assembles_fec_and_sends_authenticated_input_microphone_congestion
                         (5, 1, 2, 40)
                     );
                     let payload = &opened.bytes[header.payload_offset..];
-                    assert_eq!(&payload[..40], &[3; 40]);
+                    assert_eq!(usize::from(header.packet_index), mic_count);
+                    assert_eq!(&payload[..40], &[mic_count as u8 + 1; 40]);
                     assert_eq!(&payload[40..80], &[1; 40]);
-                    assert_eq!(&payload[80..], &[2; 40]);
-                    mic = true;
+                    assert_eq!(&payload[80..], &[(mic_count as u8).max(1); 40]);
+                    mic_count += 1;
                 }
                 5 => {
                     let opened = h.security.open(&b, None).unwrap();

@@ -5,7 +5,7 @@ pub use pairing::{RemotePairingError, RemotePairingStage};
 use psengine_remote::{
     holepunch::{HolePunchConfig, MappingLease, PortMappingProvider, ProbeIdentity},
     rudp,
-    signaling::{PsnClient, PsnSession, RemotePort, SignalConfig},
+    signaling::{CreationHistory, PsnClient, PsnSession, RemotePort, SignalConfig},
 };
 use std::{
     net::{IpAddr, UdpSocket},
@@ -17,6 +17,7 @@ use tokio::{runtime::Handle, sync::mpsc as async_mpsc};
 struct RemoteFailure {
     reason: String,
     cleanup: bool,
+    start_unconfirmed: bool,
     code: RemotePairingError,
 }
 impl From<String> for RemoteFailure {
@@ -24,6 +25,7 @@ impl From<String> for RemoteFailure {
         Self {
             reason,
             cleanup: false,
+            start_unconfirmed: false,
             code: RemotePairingError::Failed,
         }
     }
@@ -42,9 +44,14 @@ impl From<psengine_remote::RemoteError> for RemoteFailure {
                 | psengine_remote::RemoteError::CreationStorage(_)
         );
         let code = RemotePairingError::from_remote(&error);
+        let reason = match error.psn_reason() {
+            Some(code) => format!("{error}; psn_reason={code}"),
+            None => error.to_string(),
+        };
         Self {
-            reason: error.to_string(),
+            reason,
             cleanup,
+            start_unconfirmed: error.console_start_unconfirmed(),
             code,
         }
     }
@@ -94,11 +101,15 @@ impl Default for RemoteNetworkConfig {
         }
     }
 }
+pub use psengine_remote::signaling::{RemoteLogContext, REMOTE_LOG_CONTEXT};
+
 #[derive(Clone)]
 pub struct RemoteConnector {
     runtime: Handle,
     client: Arc<PsnClient>,
+    creation_history: CreationHistory,
     config: RemoteNetworkConfig,
+    log_context: Option<RemoteLogContext>,
 }
 impl RemoteConnector {
     async fn with_discovered_mapping(
@@ -163,6 +174,19 @@ impl RemoteConnector {
             None => reason.to_owned(),
         }
     }
+    fn describe_open_failure(&self, error: &psengine_remote::RemoteError) -> String {
+        use psengine_remote::RemoteError::*;
+        let mut cause = error;
+        while let CleanupPending { cause: inner, .. } = cause {
+            cause = inner;
+        }
+        let reason =
+            self.describe_psn_failure(&error.to_string(), RemotePairingError::from_remote(cause));
+        match cause.psn_reason() {
+            Some(code) => format!("{reason}; psn_reason={code}"),
+            None => reason,
+        }
+    }
     pub fn new(
         runtime: Handle,
         client: Arc<PsnClient>,
@@ -180,9 +204,15 @@ impl RemoteConnector {
         }
         Ok(Self {
             runtime,
+            creation_history: CreationHistory::before_connection(&client),
             client,
             config,
+            log_context: None,
         })
+    }
+    pub fn with_log_context(mut self, context: Option<RemoteLogContext>) -> Self {
+        self.log_context = context;
+        self
     }
     pub fn rudp_config(&self) -> rudp::Config {
         self.config.rudp.clone()
@@ -196,18 +226,20 @@ impl RemoteConnector {
         let completion = CompletionGuard(cleanup.clone());
         let worker_token = token.clone();
         let connector = self.clone();
-        self.runtime.spawn(async move {
-            let result = connector
-                .run(target, &worker_token, receiver, &events)
-                .await;
-            if let Err(reason) = &result {
-                log::warn!("远程生命周期结束：{reason}");
-                if !worker_token.is_cancelled() {
-                    let _ = events.try_send(RemoteEvent::Failed(reason.clone()));
+        self.runtime.spawn(
+            REMOTE_LOG_CONTEXT.scope(self.log_context.clone(), async move {
+                let result = connector
+                    .run(target, &worker_token, receiver, &events)
+                    .await;
+                if let Err(reason) = &result {
+                    log::warn!("远程生命周期结束：{reason}");
+                    if !worker_token.is_cancelled() {
+                        let _ = events.try_send(RemoteEvent::Failed(reason.clone()));
+                    }
                 }
-            }
-            completion.finish(result);
-        });
+                completion.finish(result);
+            }),
+        );
         Ok(RemoteTask {
             token,
             commands,
@@ -230,23 +262,30 @@ impl RemoteConnector {
             }
             Err(error) => return Err(error.reason),
         };
-        let opened = PsnSession::open(
+        let opened = PsnSession::open_with_history(
             self.client.clone(),
             target.profile.platform(),
             target.device,
             self.config.signal.clone(),
             deadline,
             token,
+            &self.creation_history,
         )
         .await;
         let mut session = match opened {
             Ok(session) => session,
             Err(psengine_remote::RemoteError::Cancelled) if token.is_cancelled() => return Ok(()),
             Err(error) => {
-                return Err(self.describe_psn_failure(
-                    &error.to_string(),
-                    RemotePairingError::from_remote(&error),
-                ))
+                let reason = self.describe_open_failure(&error);
+                if RemotePairingError::from_remote(&error) == RemotePairingError::Cleanup {
+                    return Err(reason);
+                }
+                // 创建已明确结束且资源已释放，连接失败单独交给状态机。
+                log::warn!("远程会话准备失败：{reason}");
+                if !token.is_cancelled() {
+                    let _ = events.try_send(RemoteEvent::Failed(reason));
+                }
+                return Ok(());
             }
         };
         let mut leases = Vec::with_capacity(2);
@@ -264,9 +303,13 @@ impl RemoteConnector {
         let failure = result.err();
         if let Some(error) = &failure {
             if !token.is_cancelled() {
-                let _ = events.try_send(RemoteEvent::Failed(
-                    self.describe_psn_failure(&error.reason, error.code),
-                ));
+                let reason = self.describe_psn_failure(&error.reason, error.code);
+                log::warn!("PSN远程会话失败：stage=remote_session_failed cause={reason}");
+                let _ = events.try_send(if error.start_unconfirmed {
+                    RemoteEvent::StartUnconfirmed(reason)
+                } else {
+                    RemoteEvent::Failed(reason)
+                });
             }
         }
         // 同时释放两个租约与成员，结束确认覆盖全部有限清理。
@@ -284,12 +327,6 @@ impl RemoteConnector {
                     .and(released.0)
                     .and(released.1),
             );
-        if let Some(pending) = self.client.pending_creations().first() {
-            return Err(format!(
-                "PSN会话待清理（pushContext={}）",
-                pending.push_context
-            ));
-        }
         cleanup_result
     }
     async fn run_session(
@@ -415,6 +452,7 @@ async fn release(leases: &mut [MappingLease]) -> Result<(), String> {
 pub(crate) enum RemoteEvent {
     ControlPrepared(psengine_registry::remote::RemoteRegistrationResult),
     DataPrepared(UdpSocket),
+    StartUnconfirmed(String),
     Failed(String),
 }
 pub(crate) struct RemoteTask {

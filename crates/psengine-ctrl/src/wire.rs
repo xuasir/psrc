@@ -66,6 +66,9 @@ pub fn build_control_handshake(
     };
     let mut header = Zeroizing::new(format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: remoteplay Windows\r\nConnection: keep-alive\r\nContent-Length: 0\r\nRP-Auth: {}\r\nRP-Version: {}\r\nRP-Did: {}\r\nRP-ControllerType: 3\r\nRP-ClientType: 11\r\nRP-OSType: {}\r\nRP-ConPath: 1\r\n", encrypt(0, &*auth), version(input.profile), encrypt(1, &input.device_id), encrypt(2, b"Win10.0.0\0")));
     let mut local_counter = 3;
+    if input.profile == Profile::Ps5V1 {
+        header.push_str("RP-PadProcNo: 3\r\n");
+    }
     if matches!(input.profile, Profile::Ps4V10 | Profile::Ps5V1) {
         header.push_str(&format!("RP-StartBitrate: {}\r\n", encrypt(3, &[0; 4])));
         local_counter += 1;

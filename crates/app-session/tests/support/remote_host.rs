@@ -58,14 +58,14 @@ pub fn family(profile: Profile) -> RegistrationCipherFamily {
     }
 }
 pub fn register_profile(socket: UdpSocket, server: &psn::Mock, profile: Profile) -> UdpSocket {
-    register_profile_with_finish(socket, server, profile, true)
+    register_profile_with_finish(socket, server, profile, true).0
 }
 pub fn register_profile_with_finish(
     socket: UdpSocket,
     server: &psn::Mock,
     profile: Profile,
     finish: bool,
-) -> UdpSocket {
+) -> (UdpSocket, (u32, u16)) {
     let mut peer = rudp_peer::Peer::handshake(socket, 0xffff, false);
     let header = peer.header();
     assert!(header.starts_with(&format!("POST {} HTTP/1.1", profile.request_path())));
@@ -136,18 +136,19 @@ pub fn register_profile_with_finish(
     )));
     let fields = format!("{platform}-RegistKey: 0123456789abcdef\r\nRP-Key: {}\r\nRP-KeyType: 1\r\n{platform}-Mac: aabbccddeeff\r\n{platform}-Nickname: Remote Console\r\n\r\n", "05".repeat(16));
     let body = cipher.encrypt(0, fields.as_bytes());
-    peer.write(
-        &[
-            format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len()).into_bytes(),
-            body,
-        ]
-        .concat(),
+    let response = [
+        format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len()).into_bytes(),
+        body,
+    ]
+    .concat();
+    // 注册响应带 SESSION 前缀，凭据和后续控制连接仍须沿原端口交接。
+    rudp_peer::send(
+        &peer.socket,
+        &Packet::session(peer.local, peer.remote, &response).unwrap(),
     );
-    if finish {
-        peer.finish()
-    } else {
-        peer.socket
-    }
+    peer.wait_ack(peer.local.wrapping_add(1));
+    let expected = (peer.header_id, peer.remote);
+    (if finish { peer.finish() } else { peer.socket }, expected)
 }
 pub struct ControlPeer {
     pub udp: rudp_peer::Peer,
@@ -160,15 +161,20 @@ impl ControlPeer {
         Self::start_profile(socket, nonce, Profile::Ps5V1)
     }
     pub fn start_profile(socket: UdpSocket, nonce: [u8; 16], profile: Profile) -> Self {
-        Self::start_profile_with_finish(socket, nonce, profile, true)
+        Self::start_profile_with_finish(socket, nonce, profile, true, None, None)
     }
     pub fn start_profile_with_finish(
         socket: UdpSocket,
         nonce: [u8; 16],
         profile: Profile,
         finish: bool,
+        registered: Option<(u32, u16)>,
+        wait_for_data: Option<std::sync::mpsc::Receiver<()>>,
     ) -> Self {
         let mut udp = rudp_peer::Peer::handshake(socket, 100, false);
+        if let Some(expected) = registered {
+            assert_eq!((udp.header_id, udp.init_sequence), expected);
+        }
         assert!(udp.header().starts_with("GET /sie/"));
         udp.write(
             format!(
@@ -177,8 +183,10 @@ impl ControlPeer {
             )
             .as_bytes(),
         );
+        let expected = (udp.header_id, udp.remote);
         let socket = if finish { udp.finish() } else { udp.socket };
         let mut udp = rudp_peer::Peer::handshake(socket, 200, false);
+        assert_eq!((udp.header_id, udp.init_sequence), expected);
         let header = udp.header();
         let cipher = SessionCipher::new(family(profile), nonce, [5; 16]);
         let auth = header
@@ -204,12 +212,21 @@ impl ControlPeer {
             STANDARD.encode(encoded)
         )
         .into_bytes();
-        bytes.extend(peer.frame(0x33, b"JABCDEFGHIJKLMNOPQRSTUVWX"));
+        if wait_for_data.is_none() {
+            bytes.extend(peer.frame(0x33, b"JABCDEFGHIJKLMNOPQRSTUVWX"));
+        }
         bytes.extend(peer.frame(4, &[]));
         peer.udp.write(&bytes);
         assert_eq!(peer.read(), (0x8004, b"0007".to_vec()));
         let bytes = peer.frame(5, &[0]);
         peer.udp.write(&bytes);
+        if let Some(punched) = wait_for_data {
+            punched
+                .recv_timeout(std::time::Duration::from_secs(16))
+                .unwrap();
+            let identity = peer.frame(0x33, b"JABCDEFGHIJKLMNOPQRSTUVWX");
+            peer.udp.write(&identity);
+        }
         let state =
             ControlProtocolState::new(profile, ControlSessionOptions::default(), Some(2), false);
         for message in state.initial_messages() {
@@ -244,10 +261,14 @@ impl ControlPeer {
         let bytes = self.udp.data();
         assert_eq!(&bytes[..8], &[0, 0, 0, 16, 0, 13, 0, 0]);
     }
-    pub fn acknowledge_switch(&self) {
+    pub fn acknowledge_switch_delivery(&self) {
         let mut bytes = self.udp.local.to_be_bytes().to_vec();
         bytes.extend(self.udp.remote.to_be_bytes());
         rudp_peer::send(&self.udp.socket, &[Packet::new(Kind::SwitchAck, bytes)]);
+    }
+    pub fn confirm_switch(&mut self) {
+        let bytes = self.frame(0x34, &[]);
+        self.udp.write(&bytes);
     }
 }
 pub fn probe(socket: UdpSocket) -> UdpSocket {
@@ -293,6 +314,81 @@ pub fn probe(socket: UdpSocket) -> UdpSocket {
 }
 pub fn media_ready(socket: UdpSocket, nonce: [u8; 16]) -> Host {
     media_ready_profile(socket, nonce, Profile::Ps5V1)
+}
+pub fn h264_sample() -> (&'static [u8], &'static [u8]) {
+    let sample = include_bytes!("../../../../iosapp/PSRCTests/Fixtures/h264.h264");
+    // 该单帧样本依次含 SPS、PPS、SEI、IDR。前两个 NAL 随 StreamInfo 发送。
+    let picture = sample
+        .windows(4)
+        .position(|nal| nal == [0, 0, 1, 6])
+        .unwrap();
+    sample.split_at(picture)
+}
+pub fn send_picture(host: &mut Host, frame: u16, picture: &[u8]) {
+    // 回环探测 MTU 为 576，留出 IP、UDP 和 Takion 头。
+    let chunks = picture.chunks(500);
+    let total = chunks.len() as u16;
+    for (index, chunk) in chunks.enumerate() {
+        let mut payload = ((500 - chunk.len()) as u16).to_be_bytes().to_vec();
+        payload.extend_from_slice(chunk);
+        host.send_video_unit(index as u16, frame, index as u16, total, 0, &payload);
+    }
+}
+pub fn exchange_after_picture(host: &mut Host, profile: Profile) {
+    let version = if profile == Profile::Ps5V1 {
+        TakionVersion::Ps5
+    } else {
+        TakionVersion::Ps4
+    };
+    let mut pressed = false;
+    let mut released = false;
+    let mut microphone = false;
+    while !(pressed && released && microphone) {
+        let bytes = host.read_raw();
+        match packet_type(&bytes).unwrap() {
+            0 => host.handle(&bytes),
+            1 => {
+                let p = host.security.open(&bytes, Some(12..bytes.len())).unwrap();
+                host.security.commit(&p);
+                match u16::from_be_bytes([bytes[1], bytes[2]]) {
+                    0 => {
+                        assert_eq!(bytes[3], 0);
+                        assert_eq!(&p.bytes[12..], &[0x80, 0x88, 255]);
+                        pressed = true;
+                    }
+                    1 => {
+                        assert_eq!(bytes[3], 1);
+                        assert_eq!(&p.bytes[12..], &[0x80, 0x88, 0, 0x80, 0x88, 255]);
+                        released = true;
+                    }
+                    n => panic!("意外输入序号 {n}"),
+                }
+            }
+            3 => {
+                let header = AvHeader::parse(version, &bytes).unwrap();
+                assert_eq!((header.packet_index, header.frame_index), (0, 1));
+                assert_eq!(
+                    (
+                        header.audio_unit_size,
+                        header.audio_source_count,
+                        header.audio_fec_count
+                    ),
+                    (40, 1, 2)
+                );
+                let p = host
+                    .security
+                    .open(&bytes, Some(header.payload_offset..bytes.len()))
+                    .unwrap();
+                host.security.commit(&p);
+                assert_eq!(&p.bytes[header.payload_offset..], &[0x5a; 120]);
+                microphone = true;
+            }
+            5 | 6 => {}
+            ty => panic!("意外媒体包 {ty}"),
+        }
+    }
+    host.send_av(false, 42, &[8, 9, 10], version);
+    host.send_data(1, 7, &[0, 80, 160]);
 }
 pub fn media_ready_profile(socket: UdpSocket, nonce: [u8; 16], profile: Profile) -> Host {
     let mut h = Host::accept(socket, false);
@@ -343,9 +439,9 @@ pub fn media_ready_profile(socket: UdpSocket, nonce: [u8; 16], profile: Profile)
         .unwrap();
     let mut info = StreamInfo::input_audio();
     info.resolutions = vec![Resolution {
-        width: 1920,
-        height: 1080,
-        video_header: vec![0, 0, 0, 1, 0x67, 66, 0, 30, 0x96],
+        width: 128,
+        height: 72,
+        video_header: h264_sample().0.to_vec(),
     }];
     info.congestion_interval = Some(50);
     h.send_message(Message::StreamInfo(info));

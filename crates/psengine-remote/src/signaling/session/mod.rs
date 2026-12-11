@@ -1,5 +1,9 @@
 //! 同一PSN会话的控制/数据协商，规格见 docs/protocol/psn-signaling.md。
-use super::{device_id, http::device_hex, push::Push, *};
+use super::{
+    device_id,
+    push::{Push, IDLE_NOTICE_WAIT},
+    *,
+};
 use crate::{RemoteError, Result};
 use app_core::{CancellationToken, HostPlatform};
 use std::{
@@ -63,6 +67,7 @@ pub struct PsnSession {
     created: bool,
     client_joined: bool,
     console_joined: bool,
+    console_sid: u16,
     data1: Zeroizing<[u8; 16]>,
     data2: Zeroizing<[u8; 16]>,
     custom: Option<Zeroizing<[u8; 16]>>,
@@ -84,32 +89,55 @@ impl PsnSession {
         deadline: Instant,
         token: &CancellationToken,
     ) -> Result<Self> {
+        Self::open_with_history(
+            client,
+            platform,
+            device,
+            config,
+            deadline,
+            token,
+            &CreationHistory::default(),
+        )
+        .await
+    }
+
+    pub async fn open_with_history(
+        client: Arc<PsnClient>,
+        platform: HostPlatform,
+        device: Option<[u8; 32]>,
+        config: SignalConfig,
+        deadline: Instant,
+        token: &CancellationToken,
+        history: &CreationHistory,
+    ) -> Result<Self> {
         config.validate()?;
         if platform == HostPlatform::Unknown || platform == HostPlatform::Ps5 && device.is_none() {
             return Err(RemoteError::Config("远程主机平台/设备"));
         }
-        let deadline = deadline.min(Instant::now() + config.stage_timeout);
-        let permit = client.creation_permit(deadline, token).await?;
-        client.recover_creations_locked(deadline, token).await?;
-        if let Some(pending) = client.pending_creations().first() {
+        let setup_deadline = deadline.min(Instant::now() + config.stage_timeout);
+        let permit = client.creation_permit(setup_deadline, token).await?;
+        let slot = client.session_slot(setup_deadline, token).await?;
+        // 等待名额期间旧会话可能退出，取得名额后再核验旧责任。
+        let recovered_push =
+            Self::recover_before_open(&client, &config, history, setup_deadline, token).await?;
+        if let Some(pending) = client
+            .pending_creations()
+            .into_iter()
+            .find(|r| !history.can_defer(r))
+        {
             return Err(RemoteError::CleanupPending {
                 push_context: pending.push_context.clone(),
                 cause: Box::new(RemoteError::Phase("先确认历史创建清理")),
             });
         }
-        let slot = client.session_slot(deadline, token).await?;
-        // 等待slot期间旧会话可能清理失败，取得预算后再次确认责任队列。
-        if let Some(pending) = client.pending_creations().first() {
-            return Err(RemoteError::CleanupPending {
-                push_context: pending.push_context.clone(),
-                cause: Box::new(RemoteError::Phase("先确认历史创建清理")),
-            });
-        }
-        let push = Push::connect(&client, config.clone(), deadline, token).await?;
         let push_context = random_uuid()?;
+        let push = match recovered_push {
+            Some(push) => push,
+            None => Push::connect(&client, config.clone(), setup_deadline, token).await?,
+        };
         let (mut sender, receiver) = tokio::sync::oneshot::channel();
         let caller = token.clone();
-        tokio::spawn(async move {
+        tokio::spawn(with_current_log_context(async move {
             // 守卫独占提交与清理；调用者future丢弃仍可等待有限创建结果。
             let _permit = permit;
             let lifecycle = CancellationToken::default();
@@ -143,7 +171,7 @@ impl PsnSession {
             if let Err(Ok(mut session)) = sender.send(result) {
                 let _ = session.close().await;
             }
-        });
+        }));
         receiver
             .await
             .map_err(|_| RemoteError::PsnTransport("创建守卫结束"))?
@@ -168,24 +196,94 @@ impl PsnSession {
                 .ok_or(RemoteError::Phase("等待远程注册数据"))?,
         })
     }
-    async fn wait_created(&mut self, deadline: Instant, token: &CancellationToken) -> Result<()> {
-        log::info!("PSN连接阶段：stage=wait_created");
-        while !self.created || !self.client_joined {
-            self.receive(deadline, token).await.inspect_err(|error| {
-                log::warn!(
-                    "PSN创建通知失败：created={} client_joined={} cause={error}",
-                    self.created,
-                    self.client_joined
-                );
-            })?;
+    fn stage_deadline(&self, deadline: Instant) -> Instant {
+        deadline.min(Instant::now() + self.config.stage_timeout)
+    }
+    async fn observe_snapshot(
+        &mut self,
+        view: bool,
+        deadline: Instant,
+        token: &CancellationToken,
+    ) -> Result<()> {
+        let until = deadline.min(Instant::now() + Duration::from_secs(10));
+        match self.client.snapshot(&self.id, view, until, token).await {
+            Ok(value)
+                if self.phase == SignalPhase::Starting && self.platform == HostPlatform::Ps5 =>
+            {
+                self.apply_start_snapshot(&value)?
+            }
+            Ok(_) => {}
+            Err(RemoteError::Cancelled) => return Err(RemoteError::Cancelled),
+            Err(error) => log::warn!("PSN会话快照查询：{error}"),
         }
         Ok(())
+    }
+    async fn wait_for_session_notices(
+        &mut self,
+        deadline: Instant,
+        token: &CancellationToken,
+    ) -> Result<()> {
+        let creating = self.phase == SignalPhase::Created;
+        let mut observed = 0;
+        let mut checked_start = false;
+        let mut until = self.stage_deadline(deadline);
+        loop {
+            let (first, second) = if creating {
+                (self.created, self.client_joined)
+            } else {
+                (self.console_joined, self.custom.is_some())
+            };
+            // 每个首次满足的条件对应一次快照和一个新窗口，也覆盖启动前已到达的通知。
+            if observed < u8::from(first) + u8::from(second) {
+                self.observe_snapshot(creating, self.stage_deadline(deadline), token)
+                    .await?;
+                observed += 1;
+                until = self.stage_deadline(deadline);
+                continue;
+            }
+            let stage = match (creating, first, second) {
+                (_, true, true) => return Ok(()),
+                (true, _, _) => "等待PSN会话创建和客户端加入",
+                (false, false, false) => crate::WAIT_CONSOLE_START,
+                (false, true, false) => crate::WAIT_REGISTRATION_DATA,
+                (false, false, true) => crate::WAIT_CONSOLE_MEMBER,
+            };
+            match self.receive(stage, until, token).await {
+                Err(RemoteError::Timeout(expired))
+                    if expired == stage
+                        && !creating
+                        && !checked_start
+                        && self.platform == HostPlatform::Ps5
+                        && Instant::now() < deadline =>
+                {
+                    checked_start = true;
+                    let end = deadline.min(Instant::now() + self.config.cleanup_timeout);
+                    log::info!("PSN核实启动会话快照 stage=start_snapshot");
+                    self.observe_snapshot(false, end, token).await?;
+                    // 查询期间推送仍在接收，优先消费已经到达的通知。
+                    for _ in 0..self.config.notices {
+                        let Some(notice) = self.push.try_next() else {
+                            break;
+                        };
+                        self.handle_notice(notice, deadline, token).await?;
+                    }
+                    if self.console_joined && self.custom.is_some() {
+                        return Ok(());
+                    }
+                    if (first, second) == (self.console_joined, self.custom.is_some()) {
+                        return Err(RemoteError::Timeout(stage));
+                    }
+                    observed = u8::from(self.console_joined) + u8::from(self.custom.is_some());
+                    until = self.stage_deadline(deadline);
+                }
+                result => result?,
+            }
+        }
     }
     pub async fn start(&mut self, deadline: Instant, token: &CancellationToken) -> Result<()> {
         if self.phase != SignalPhase::Created {
             return Err(RemoteError::Phase("启动需要已创建PSN会话"));
         }
-        let deadline = deadline.min(Instant::now() + self.config.stage_timeout);
         self.phase = SignalPhase::Starting;
         log::info!(
             "PSN连接阶段：stage=start_console platform={:?}",
@@ -199,13 +297,12 @@ impl PsnSession {
                     self.device,
                     &self.data1,
                     &self.data2,
-                    deadline,
+                    self.stage_deadline(deadline),
                     token,
                 )
                 .await?;
-            while !self.console_joined || self.custom.is_none() {
-                self.receive(deadline, token).await?;
-            }
+            log::info!("PSN启动请求已接受 stage=start_accepted");
+            self.wait_for_session_notices(deadline, token).await?;
             self.phase = SignalPhase::Started;
             Ok(())
         }
@@ -279,10 +376,14 @@ impl PsnSession {
     ) -> Result<()> {
         let notice = match self
             .push
-            .next(deadline.min(Instant::now() + idle_wait), token)
+            .next(
+                IDLE_NOTICE_WAIT,
+                deadline.min(Instant::now() + idle_wait),
+                token,
+            )
             .await
         {
-            Err(RemoteError::Timeout("PSN阶段")) => return Ok(()),
+            Err(RemoteError::Timeout(IDLE_NOTICE_WAIT)) => return Ok(()),
             result => result,
         };
         match notice {
@@ -337,12 +438,12 @@ impl Drop for PsnSession {
                 if let Err(error) = client.remember_creation(pending) {
                     log::warn!("PSN Drop责任落盘：{error}");
                 }
-                runtime.spawn(async move {
+                runtime.spawn(with_current_log_context(async move {
                     let _slot = slot;
                     let _ = client
                         .close_owned(&id, &context, Instant::now() + timeout)
                         .await;
-                });
+                }));
             }
         }
     }

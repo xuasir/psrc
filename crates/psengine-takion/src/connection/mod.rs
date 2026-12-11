@@ -234,8 +234,8 @@ impl TakionConnection {
         if !self.security.enabled() {
             return Err(TakionError::InvalidPhase("等待媒体密钥"));
         }
+        let mut bytes = feedback_packet(state, sequence, self.security.send_position(), payload)?;
         let position = self.security.reserve(payload.len() + 16)?;
-        let mut bytes = feedback_packet(state, sequence, position, payload)?;
         let end = bytes.len();
         self.security.seal(&mut bytes, position, Some(12..end))?;
         io::send(self.socket()?, &self.cancel, &bytes)

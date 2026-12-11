@@ -17,6 +17,7 @@ pub enum MediaMode {
 #[serde(rename_all = "camelCase")]
 pub struct MediaCounters {
     pub video_bytes: u64,
+    pub video_frames: u64,
     pub received: u64,
     pub lost: u64,
     pub recovered: u64,
@@ -90,6 +91,7 @@ impl MediaPacketizer {
             )),
             MediaEvent::Encoded(StreamEvent::Video(video)) if self.mode != MediaMode::AudioOnly => {
                 self.counters.video_bytes += video.data.len() as u64;
+                self.counters.video_frames += 1;
                 Some(Packet::new(
                     VIDEO,
                     generation,

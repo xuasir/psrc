@@ -70,7 +70,8 @@ pub(super) fn pair(input: &Value, op: &Operation) -> Result<Value, String> {
         device: Some(device),
     };
     let runtime = runtime();
-    runtime.block_on(async {
+    let context = crate::logging::Scope::current().remote();
+    let pairing = async {
         let client = Arc::new(
             PsnClient::new(account_id, provider, Endpoints::default())
                 .map_err(|_| "remote_identity")?,
@@ -83,7 +84,7 @@ pub(super) fn pair(input: &Value, op: &Operation) -> Result<Value, String> {
         let connector = RemoteConnector::new(
             runtime.handle().clone(),
             client.clone(),
-            RemoteNetworkConfig::default(),
+            network_config(),
         )
         .map_err(|_| "remote_failed")?;
         let artifact = connector
@@ -126,7 +127,15 @@ pub(super) fn pair(input: &Value, op: &Operation) -> Result<Value, String> {
                 .into()
             })?;
         serde_json::to_value(artifact).map_err(|_| "remote_failed".into())
-    })
+    };
+    runtime.block_on(psengine_remote::signaling::REMOTE_LOG_CONTEXT.scope(context, pairing))
+}
+pub(super) fn network_config() -> RemoteNetworkConfig {
+    // iOS 应用默认 RLIMIT_NOFILE 软上限为 256，限制额外低 TTL 探测 socket 避免耗尽进程 FD。
+    let mut config = RemoteNetworkConfig::default();
+    config.holepunch.probe_sockets = 64;
+    config.holepunch.max_sockets = 80;
+    config
 }
 
 pub(super) fn runtime() -> &'static tokio::runtime::Runtime {
@@ -151,5 +160,13 @@ mod tests {
         assert_eq!(device(&"11".repeat(32)).unwrap(), [0x11; 32]);
         assert!(device(&"x".repeat(64)).is_err());
         assert!(device("11").is_err());
+    }
+
+    #[test]
+    fn mobile_network_config_stays_within_ios_fd_budget() {
+        let config = network_config();
+        assert!(config.holepunch.validate().is_ok());
+        assert!(config.holepunch.probe_sockets <= 64);
+        assert!(config.holepunch.max_sockets <= 80);
     }
 }

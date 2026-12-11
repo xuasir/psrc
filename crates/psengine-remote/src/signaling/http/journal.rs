@@ -7,6 +7,27 @@ pub trait CreationStore: Send + Sync {
     fn load(&self) -> Result<Option<Vec<u8>>>;
     fn store(&self, snapshot: &[u8]) -> Result<()>;
 }
+
+/// 一次宿主连接开始时已有的无 UUID 记录。自动重连沿用同一份快照。
+#[derive(Clone, Default)]
+pub struct CreationHistory(Vec<String>);
+
+impl CreationHistory {
+    pub fn before_connection(client: &PsnClient) -> Self {
+        Self(
+            client
+                .pending_creations()
+                .into_iter()
+                .filter(|record| record.submitted && record.candidates.is_empty())
+                .map(|record| record.push_context)
+                .collect(),
+        )
+    }
+
+    pub(in crate::signaling) fn can_defer(&self, record: &PendingCreation) -> bool {
+        record.submitted && record.candidates.is_empty() && self.0.contains(&record.push_context)
+    }
+}
 #[derive(Default)]
 pub(super) struct CreationJournal {
     pub records: Vec<PendingCreation>,
@@ -143,6 +164,34 @@ impl PsnClient {
         }
         journal.persist(self.account_id)
     }
+    pub(in crate::signaling) fn confirm_historical_notice(
+        &self,
+        contexts: &[String],
+        id: &str,
+    ) -> Result<()> {
+        let mut journal = self.journal.lock().unwrap_or_else(|e| e.into_inner());
+        let mut changed = false;
+        for context in contexts {
+            if journal.active.contains(context) {
+                continue;
+            }
+            if let Some(record) = journal
+                .records
+                .iter_mut()
+                .find(|r| &r.push_context == context)
+            {
+                if record.submitted && !record.confirmed.iter().any(|old| old == id) {
+                    record.candidate(id)?;
+                    record.confirmed.push(id.into());
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            journal.persist(self.account_id)?;
+        }
+        Ok(())
+    }
     pub(in crate::signaling) fn creation_record(&self, context: &str) -> Option<PendingCreation> {
         self.journal
             .lock()
@@ -191,22 +240,34 @@ impl PsnClient {
         token: &CancellationToken,
     ) -> Result<()> {
         let _permit = self.creation_permit(deadline, token).await?;
-        self.recover_creations_locked(deadline, token).await
+        match self
+            .recover_creations_locked(&CreationHistory::default(), deadline, token)
+            .await?
+        {
+            Some(pending) => Err(pending.missing_evidence()),
+            None => Ok(()),
+        }
     }
     pub(in crate::signaling) async fn recover_creations_locked(
         &self,
+        history: &CreationHistory,
         deadline: Instant,
         token: &CancellationToken,
-    ) -> Result<()> {
+    ) -> Result<Option<PendingCreation>> {
         self.flush_creation_journal()?;
+        let mut deferred = None;
         for mut record in self.pending_creations() {
             let result = if !record.submitted {
-                Ok(())
+                Ok(true)
             } else {
                 self.reconcile_creation(&mut record, deadline, token).await
             };
             match result {
-                Ok(()) => self.finish_creation(&record.push_context)?,
+                Ok(true) => self.finish_creation(&record.push_context)?,
+                Ok(false) if history.can_defer(&record) => {
+                    deferred.get_or_insert(record);
+                }
+                Ok(false) => return Ok(Some(record)),
                 Err(error) => {
                     self.remember_creation(record.clone())?;
                     return Err(RemoteError::CleanupPending {
@@ -216,7 +277,7 @@ impl PsnClient {
                 }
             }
         }
-        Ok(())
+        Ok(deferred)
     }
 }
 fn validate_record(record: &PendingCreation) -> Result<()> {

@@ -350,6 +350,16 @@ fn media(
             }
             if matches!(kind, 1 | 6) {
                 let opened = host.security.open(&bytes, Some(12..bytes.len())).unwrap();
+                if kind == 1 {
+                    assert_eq!(
+                        usize::from(bytes[3]) + 1,
+                        psengine_takion::input::HistoryEvent::decode_all(&opened.bytes[12..])
+                            .unwrap()
+                            .len()
+                    );
+                } else {
+                    assert_eq!(bytes[3], 0);
+                }
                 feedback
                     .send((attempt as usize, kind == 6, opened.bytes[12..].to_vec()))
                     .unwrap();
@@ -390,6 +400,9 @@ fn abi_video_stall_recovers_through_the_shared_domain_and_ignores_stale_generati
 }
 
 fn streaming_rebuild(stalled: bool) {
+    // 两个重建测试共享固定 9296/9297 本地回环端口，串行化避免默认并行执行冲突。
+    static FIXED_PORTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = FIXED_PORTS.lock().unwrap_or_else(|e| e.into_inner());
     let analysis = psengine_stream::bitstream::Bitstream::new(psengine_stream::Codec::H264, VIDEO)
         .analyze(VIDEO);
     assert_eq!(
@@ -450,6 +463,13 @@ fn streaming_rebuild(stalled: bool) {
     assert_eq!(video.0.generation, 1);
     assert_eq!(video.payload(), VIDEO);
     assert_eq!(video.metadata()["recovered"], 1);
+    let metrics = packet(&session, |p| {
+        p.0.kind == 1 && p.metadata()["videoFrames"].as_u64().unwrap_or(0) > 0
+    }).metadata();
+    assert!(metrics["videoBytes"].as_u64().unwrap() >= VIDEO.len() as u64);
+    assert!(matches!(metrics["probeStatus"].as_str(), Some("measured" | "partial")));
+    assert!(metrics["probeSamples"].as_u64().unwrap() > 0);
+    assert!(metrics["rttMs"].as_f64().unwrap() >= 0.0);
     let client = rx.recv_timeout(Duration::from_secs(1)).unwrap();
     assert_eq!(audio.metadata()["samples"], 120);
     assert!(audio
@@ -484,14 +504,14 @@ fn streaming_rebuild(stalled: bool) {
     call(
         json!({"action":"sessionAudioSettings","session":session.0.to_string(),"config":json!({"voiceProcessing":true,"microphoneGain":1.5,"audioBufferMs":24}).to_string()}),
     );
-    for _ in 0..3 {
-        assert_eq!(
-            unsafe { psrc_mobile_microphone_pcm(session.0, 1, pcm.as_ptr(), pcm.len()) },
-            1
-        );
-    }
+    assert_eq!(
+        unsafe { psrc_mobile_microphone_pcm(session.0, 1, pcm.as_ptr(), pcm.len()) },
+        1
+    );
     let microphone = microphone_rx.recv_timeout(Duration::from_secs(2)).unwrap();
     assert_eq!(microphone.len(), 120);
+    assert_eq!(microphone[..40], microphone[40..80]);
+    assert_eq!(microphone[..40], microphone[80..]);
     assert!(microphone[..40].iter().any(|byte| *byte != 0));
     // 真正解密线上反馈，保证移动 ABI、宿主和共享输入调度均被覆盖。
     let wait_feedback = |generation: usize, state: bool, predicate: &dyn Fn(&[u8]) -> bool| {
@@ -535,7 +555,7 @@ fn streaming_rebuild(stalled: bool) {
                 matches!(
                     e,
                     psengine_takion::input::HistoryEvent::Button {
-                        index: 0,
+                        index: 16,
                         value: 255
                     }
                 )
@@ -544,7 +564,7 @@ fn streaming_rebuild(stalled: bool) {
     let events = psengine_takion::input::HistoryEvent::decode_all(&history).unwrap();
     assert!(
         events.contains(&psengine_takion::input::HistoryEvent::Button {
-            index: 16,
+            index: 0,
             value: 255
         })
     );

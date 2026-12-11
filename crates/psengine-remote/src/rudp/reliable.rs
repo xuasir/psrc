@@ -100,8 +100,9 @@ impl Receiver {
         let next = *self.next.get_or_insert(sequence);
         let delta = distance(sequence, next)?;
         if delta < 0 {
-            if let Some((_, kind, old)) = self.recent.iter().find(|(s, _, _)| *s == sequence) {
-                if *kind != p.kind || old.as_slice() != bytes {
+            if let Some((_, _, old)) = self.recent.iter().find(|(s, _, _)| *s == sequence) {
+                // 同一序号重传可能更换是否捎带 ACK 的数据段类型，只校验承载数据一致。
+                if old.as_slice() != bytes {
                     return Err(RemoteError::Phase("重复数据冲突"));
                 }
             }
@@ -110,8 +111,8 @@ impl Receiver {
         if delta as usize >= config.receive_packets {
             return Err(RemoteError::ReceiveWindow);
         }
-        if let Some((kind, old)) = self.queue.get(&sequence) {
-            if *kind != p.kind || old.as_slice() != bytes {
+        if let Some((_, old)) = self.queue.get(&sequence) {
+            if old.as_slice() != bytes {
                 return Err(RemoteError::Phase("重复数据冲突"));
             }
             return Ok((Vec::new(), true));

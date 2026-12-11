@@ -7,6 +7,22 @@ import QuartzCore
 @preconcurrency import XCTest
 @testable import PSRC
 
+private final class FrameArrivalLayer: CAMetalLayer, @unchecked Sendable {
+    private let lock = NSLock()
+    private var arrival: (@Sendable () -> Void)?
+    func onAcquire(_ action: @escaping @Sendable () -> Void) { lock.withLock { arrival = action } }
+    override func nextDrawable() -> (any CAMetalDrawable)? {
+        guard let drawable = super.nextDrawable() else { return nil }
+        let action = lock.withLock { let action = arrival; arrival = nil; return action }
+        action?()
+        return drawable
+    }
+}
+
+private final class FrameArrivalView: UIView {
+    override class var layerClass: AnyClass { FrameArrivalLayer.self }
+}
+
 @MainActor
 final class PSNativeMediaTests: XCTestCase {
     private final class Counter: @unchecked Sendable {
@@ -89,6 +105,19 @@ final class PSNativeMediaTests: XCTestCase {
         XCTAssertFalse(accepted)
         XCTAssertTrue(audio.lifecycleSnapshot.microphoneMuted)
         XCTAssertEqual(opened.value, 0)
+    }
+
+    func testOutputMuteReachesMixerAndSurvivesRebuild() throws {
+        let audio = PSNativeAudio(session: 0, settings: .init(), warning: { XCTFail($0) }, microphoneState: { _ in })
+        defer { audio.stop() }
+        try audio.setOutputMuted(true)
+        try withPacket(kind: 4, metadata: ["rate": 48000, "channels": 2], data: Data()) { audio.consume($0) }
+        XCTAssertEqual(try XCTUnwrap(audio.lifecycleSnapshot.engine).mainMixerNode.outputVolume, 0)
+        try audio.setOutputMuted(false)
+        XCTAssertEqual(audio.lifecycleSnapshot.engine?.mainMixerNode.outputVolume, 1)
+        try audio.setOutputMuted(true)
+        audio.pause(muteMicrophone: true); audio.resume()
+        XCTAssertEqual(try XCTUnwrap(audio.lifecycleSnapshot.engine).mainMixerNode.outputVolume, 0)
     }
 
     func testAudioInterruptionBlocksEveryRebuildEntryAndHonorsResumePermission() async throws {
@@ -184,6 +213,160 @@ final class PSNativeMediaTests: XCTestCase {
     func testH264VideoToolboxAndMetalPresentation() async throws {
         try await samplePlayback(name: "h264", ext: "h264", codec: "h264", tenBit: false)
     }
+
+    func testLatestFrameIsSelectedAfterDrawableAcquisition() async throws {
+        let presented = expectation(description: "等待 drawable 时到达的新帧首次呈现")
+        let statistics = PSMediaStatistics { stage, _, sequence, _, _, _ in
+            if stage == "displaySubmit" { XCTAssertEqual(sequence, 2) }
+        }
+        let renderer = try PSMetalRenderer(statistics: statistics, failure: { _, error in XCTFail("\(error)") },
+                                           presented: { _ in presented.fulfill() })
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 128, height: 72)
+        let view = FrameArrivalView(frame: window.bounds)
+        let controller = UIViewController()
+        controller.view = view; window.rootViewController = controller; window.isHidden = false
+        let layer = try XCTUnwrap(view.layer as? FrameArrivalLayer)
+        layer.drawableSize = window.bounds.size
+        defer { renderer.detach(); window.isHidden = true }
+
+        var image: CVPixelBuffer?
+        let attributes = [kCVPixelBufferMetalCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
+        XCTAssertEqual(CVPixelBufferCreate(nil, 128, 72, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, attributes, &image), kCVReturnSuccess)
+        let buffer = try XCTUnwrap(image)
+        var description: CMVideoFormatDescription?
+        XCTAssertEqual(CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: buffer, formatDescriptionOut: &description), noErr)
+        let format = try XCTUnwrap(description)
+        let now = psrc_mobile_clock_ns()
+        func frame(_ sequence: UInt64) -> PSDecodedVideoFrame {
+            .init(pixelBuffer: buffer, format: format, generation: 1, frame: UInt16(sequence), sequence: sequence,
+                  measuredFirstReceiveNs: now, decodeSubmittedNs: now, decodeCompletedNs: now, codec: "h264", duration: 1.0 / 60)
+        }
+        let newer = frame(2)
+        renderer.attach(layer)
+        layer.onAcquire { renderer.enqueue(newer) }
+        renderer.enqueue(frame(1))
+        await fulfillment(of: [presented], timeout: 3)
+        XCTAssertNotNil(statistics.snapshot().drawableWaitP95Ms)
+
+        let timing = PSMediaStatistics()
+        timing.beginRenderEpoch(1)
+        timing.gpuCompleted(start: 0, end: 0, epoch: 1, frame: newer, submission: 1)
+        XCTAssertNil(timing.snapshot().gpuExecutionP95Ms)
+        timing.gpuCompleted(start: 1, end: 1.002, epoch: 1, frame: newer, submission: 1)
+        XCTAssertEqual(try XCTUnwrap(timing.snapshot().gpuExecutionP95Ms), 2, accuracy: 0.001)
+        timing.beginRenderEpoch(2)
+        timing.gpuCompleted(start: 1, end: 2, epoch: 1, frame: newer, submission: 1)
+        XCTAssertNil(timing.snapshot().gpuExecutionP95Ms)
+    }
+
+    func testFrameGenerationSharesSurfaceAndResetsOnHotSwitch() async throws {
+        let first = Counter()
+        let statistics = PSMediaStatistics()
+        let renderer = try PSMetalRenderer(statistics: statistics, failure: { _, error in XCTFail("Metal: \(error)") },
+                                           presented: { _ in first.increment() })
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 180)
+        let view = FrameArrivalView(frame: window.bounds)
+        let controller = UIViewController()
+        controller.view = view; window.rootViewController = controller; window.isHidden = false
+        let layer = try XCTUnwrap(view.layer as? CAMetalLayer)
+        layer.drawableSize = window.bounds.size
+        defer { renderer.detach(); window.isHidden = true }
+        let fixture = try PSFrameGenerationGPUProbe.frame(0, width: 320, height: 180, shift: 0, transfer: .sdr)
+        func enqueue(_ sequence: UInt64, fps: Int = 30) {
+            let now = psrc_media_clock_ns()
+            renderer.enqueue(.init(pixelBuffer: fixture.pixelBuffer, format: fixture.format, generation: 1,
+                frame: UInt16(sequence), sequence: sequence, measuredFirstReceiveNs: now, decodeSubmittedNs: now,
+                decodeCompletedNs: now, codec: fixture.codec, duration: 1 / Double(fps)))
+        }
+        renderer.attach(layer)
+        let display = PSFrameDisplayClock(targetTimestamp: CACurrentMediaTime(), interval: 1.0 / 60, maximumFPS: 60)
+        renderer.updateDisplayClock(display)
+        renderer.configure(.init(frameGeneration: .init(enabled: true, pacing: .smooth, requestedFPS: 30)))
+        let start = ContinuousClock.now
+        for i in 0..<90 {
+            try await Task.sleep(until: start.advanced(by: .microseconds(i * 1_000_000 / 60)), clock: .continuous)
+            if i.isMultiple(of: 2) { enqueue(UInt64(i / 2 + 1)) }
+            renderer.displayTick()
+        }
+        let snapshot = statistics.snapshot()
+        XCTAssertEqual(first.value, 1)
+        XCTAssertEqual(layer.maximumDrawableCount, 3)
+        XCTAssertEqual(snapshot.generationMode, "30->60"); XCTAssertGreaterThan(snapshot.generatedPresented, 0)
+        XCTAssertEqual(snapshot.measuredLatencyCount, snapshot.presented)
+        XCTAssertEqual(snapshot.generationWorkHeight, 180)
+        enqueue(46, fps: 60)
+        XCTAssertNil(renderer.preferredDisplayFPS)
+        XCTAssertNil(statistics.snapshot().generationMode)
+        renderer.configure(.init())
+        enqueue(47)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(layer.maximumDrawableCount, 2); XCTAssertGreaterThan(statistics.snapshot().presented, snapshot.presented)
+        XCTAssertFalse(statistics.snapshot().generatedInEpoch)
+        renderer.setAcceptsFrames(false); renderer.reset(generation: 2)
+        enqueue(48)
+        XCTAssertNil(statistics.snapshot().lastPresentNs)
+        XCTAssertEqual(first.value, 1)
+    }
+
+    func testMetalFXUsesVisiblePixelsAndBypassesNativeSize() {
+        let source = SIMD2(1920, 1080)
+        func layout(_ width: Int, _ height: Int, _ mode: PSVideoAspectMode) -> PSVideoRenderLayout {
+            PSVideoRenderLayout(source: source, drawable: SIMD2(width, height), mode: mode)
+        }
+        let fit = layout(2732, 2048, .fit)
+        XCTAssertEqual(fit.inputPixels, source)
+        XCTAssertEqual(fit.outputPixels, SIMD2(2732, 1537))
+        XCTAssertTrue(fit.upscales)
+        XCTAssertFalse(layout(2400, 1080, .fit).upscales)
+        XCTAssertFalse(layout(1280, 720, .fit).upscales)
+        let fill = layout(1080, 1080, .fill)
+        XCTAssertEqual(fill.inputPixels, SIMD2(1080, 1080))
+        XCTAssertFalse(fill.upscales)
+        let zoom = layout(1920, 1080, .zoom)
+        XCTAssertTrue(zoom.upscales)
+        XCTAssertEqual(zoom.inputPixels, SIMD2(1670, 939))
+        XCTAssertEqual(zoom.outputPixels, source)
+        XCTAssertFalse(layout(2560, 720, .stretch).upscales)
+    }
+
+    func testPeriodicStatusCoalescesAroundOrderedFeedback() async throws {
+        let blocked = expectation(description: "首个快照等待界面")
+        let gate = Permission(started: blocked)
+        var received: [String] = []
+        let delivery = PSStreamUIDelivery { event in
+            switch event {
+            case .status(let status, _, _):
+                if status.receivedPackets == 1 { _ = await gate.request() }
+                received.append(String(status.receivedPackets))
+            case .packet(let packet): received.append("feedback-\(packet.kind)")
+            default: XCTFail("意外事件")
+            }
+        }
+        let statistics = PSMediaStatistics()
+        func sample(_ count: UInt64, paused: Bool = false) -> PSNativeStatusSample {
+            let status = PSNativeSessionStatus(snapshot: .init(phase: "streaming", controlReady: true, message: nil,
+                recovery: .init(interrupted: false, resumeAttempt: 0, resumeAttemptLimit: 3, interruptionReason: nil)),
+                loginPinRequested: nil, paused: paused, displayProhibited: false, route: "direct", rttMs: 3,
+                bitrateKbps: 0, receivedPackets: count, lostPackets: 0, recoveredUnits: 0, lostFrames: 0, queueDropped: 0, protocolDropped: 0)
+            return .init(status: status, media: statistics.sample(), audio: .init())
+        }
+        delivery.publish(sample(1))
+        await fulfillment(of: [blocked], timeout: 2)
+        delivery.publish(sample(2)); delivery.publish(sample(3))
+        var feedback: PSNativeMediaPacket?
+        try withPacket(kind: 9, metadata: [:], data: Data()) { feedback = $0 }
+        await delivery.publishFeedback(try XCTUnwrap(feedback))
+        delivery.publish(sample(4)); delivery.publish(sample(5))
+        gate.allow()
+        await delivery.flush()
+        XCTAssertEqual(received, ["1", "3", "feedback-9", "5"])
+        XCTAssertTrue(sample(2).status.hasSameControlState(as: sample(1).status))
+        XCTAssertFalse(sample(2, paused: true).status.hasSameControlState(as: sample(1).status))
+    }
     func testMain10HDRVideoToolboxAndMetalPresentation() async throws {
         try await samplePlayback(name: "hdr", ext: "hevc", codec: "hevcHdr", tenBit: true)
     }
@@ -234,7 +417,15 @@ final class PSNativeMediaTests: XCTestCase {
         usesScaler = preset == .metalFX && MTLFXSpatialScalerDescriptor.supportsDevice(renderer.device)
 #endif
         let passes: UInt64 = (usesScaler ? 3 : 1) + (deband == .off ? 0 : 1)
-        XCTAssertEqual(statistics.snapshot().gpuPasses, passes)
+        let snapshot = statistics.snapshot()
+        XCTAssertEqual(snapshot.gpuPasses, passes)
+        XCTAssertEqual(snapshot.codec, tenBit ? "HEVC" : "H.264")
+        XCTAssertEqual(snapshot.metalFXActive, usesScaler)
+        XCTAssertEqual(snapshot.outputWidth, Int((view.layer as? CAMetalLayer)?.drawableSize.width ?? 0))
+        XCTAssertGreaterThan(snapshot.outputHeight, 0)
+        XCTAssertEqual(snapshot.localLatencySamples, 1)
+        XCTAssertEqual(try XCTUnwrap(snapshot.localLatencyMeanMs), try XCTUnwrap(snapshot.localLatencyP95Ms))
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(snapshot.localLatencyMeanMs), snapshot.submitToPresentP95Ms)
     }
 }
 

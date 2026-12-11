@@ -6,7 +6,13 @@ enum PSRCNativeCall {
     private static let logger = Logger(subsystem: "com.xuasir.psrcc", category: "NativePairing")
     static func invoke<T: Decodable & Sendable>(_ action: String, fields: [String: String] = [:], as type: T.Type = T.self, onProgress: (@MainActor @Sendable (PSRemotePairingStage) -> Void)? = nil) async throws -> T {
         let operationID = UUID().uuidString
+        let attempt = fields["traceAttempt"] ?? PSTrace.attemptID
+        let domain = PSTrace.domain(for: action)
+        let importance: PSTraceImportance = action == "sessionDecoderRejected" ? .debug : .key
+        let started = ProcessInfo.processInfo.systemUptime
+        PSTrace.record(domain, "requestStarted", .lifecycle, ["action": .string(action)], importance: importance, operation: operationID, attempt: attempt)
         var request = fields
+        request["traceAttempt"] = attempt
         request["action"] = action
         request["operationID"] = operationID
         let data = try JSONEncoder().encode(request)
@@ -30,7 +36,7 @@ enum PSRCNativeCall {
                 throw PSRCBridgeError.operationFailed(recordsPairing ? "pairing_response" : "invalid_response")
             }
             if let error = envelope.error {
-                if recordsPairing { logger.error("action=\(action, privacy: .public) error=\(error, privacy: .public)") }
+                if recordsPairing { logger.error("action=\(action, privacy: .public) error=\(PSTrace.reason(error), privacy: .public)") }
                 if recordsPairing, let diagnostic = envelope.diagnostic {
                     logger.error("action=\(action, privacy: .public) \(diagnostic.logSummary, privacy: .public)")
                 }
@@ -52,6 +58,7 @@ enum PSRCNativeCall {
                     let stage = operationID.withCString { psrc_mobile_progress($0) }
                     if let stage = PSRemotePairingStage(rawValue: stage), stage != previous {
                         previous = stage
+                        PSTrace.record(domain, "pairingStageChanged", .network, ["stage": .count(stage.rawValue)], operation: operationID, attempt: attempt)
                         await onProgress(stage)
                     }
                     try? await Task.sleep(for: .milliseconds(120))
@@ -59,17 +66,36 @@ enum PSRCNativeCall {
             }
         }
         defer { observer?.cancel() }
-        return try await withTaskCancellationHandler {
-            let result = try await worker.value
-            if Task.isCancelled, let handle = result as? PSNativeSessionHandle {
-                // 结果已跨过 C ABI 的取消窗口时，由平台收回刚创建的句柄。
-                await Task.detached { try? await handle.close(putToSleep: false) }.value
+        do {
+            let value = try await withTaskCancellationHandler {
+                let result = try await worker.value
+                if Task.isCancelled, let handle = result as? PSNativeSessionHandle {
+                    await Task.detached { try? await handle.close(putToSleep: false) }.value
+                }
+                try Task.checkCancellation()
+                return result
+            } onCancel: {
+                worker.cancel()
+                operationID.withCString { psrc_mobile_cancel($0) }
             }
-            try Task.checkCancellation()
-            return result
-        } onCancel: {
-            worker.cancel()
-            operationID.withCString { psrc_mobile_cancel($0) }
+            PSTrace.record(domain, "requestCompleted", .lifecycle, [
+                "action": .string(action), "elapsedMs": .measurement((ProcessInfo.processInfo.systemUptime - started) * 1000)
+            ], importance: importance, operation: operationID, attempt: attempt)
+            return value
+        } catch {
+            var evidence: PSTraceFields = [
+                "action": .string(action), "reason": .string(PSTrace.failureCode(error)),
+                "elapsedMs": .measurement((ProcessInfo.processInfo.systemUptime - started) * 1000)
+            ]
+            if case PSRCBridgeError.psnServiceRejected(let failure) = error {
+                evidence["operation"] = .string(failure.operation)
+                evidence["httpStatus"] = .count(failure.status)
+                evidence["serviceCode"] = failure.serviceCode.map(PSTraceValue.string) ?? .null
+                evidence["responseKind"] = .string(failure.responseKind)
+            }
+            PSTrace.record(domain, error is CancellationError ? "requestCancelled" : "requestFailed", .lifecycle, evidence,
+                           importance: .essential, operation: operationID, attempt: attempt)
+            throw error
         }
     }
     private struct RustEnvelope<T: Decodable & Sendable>: Decodable, Sendable {

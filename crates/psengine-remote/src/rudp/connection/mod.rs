@@ -37,17 +37,24 @@ enum Phase {
     Finished,
     Closed,
 }
+#[derive(PartialEq, Eq)]
+pub(super) enum ControlStreamPhase {
+    Handshake,
+    Established,
+}
 
 pub struct Connection {
     socket: Option<UdpSocket>,
     config: Config,
     phase: Phase,
+    pub(super) header: u32,
     sender: Sender,
     receiver: Receiver,
     events: VecDeque<Event>,
     event_bytes: usize,
     stats: Stats,
     switch: Option<(u16, Instant)>,
+    pub(super) control_stream: Option<ControlStreamPhase>,
 }
 impl Connection {
     /// 接收上游已连接的真实 socket，保留端口、对端和所有权。
@@ -59,12 +66,14 @@ impl Connection {
             socket: Some(socket),
             config,
             phase: Phase::New,
+            header: 0,
             sender: Sender::new(0),
             receiver: Receiver::new(None),
             events: VecDeque::new(),
             event_bytes: 0,
             stats: Stats::default(),
             switch: None,
+            control_stream: None,
         })
     }
     pub fn config(&self) -> &Config {
@@ -205,6 +214,22 @@ impl Connection {
             self.reliable(&[Packet::switch(self.sender.next, random)], deadline, token)?;
         self.switch = Some((sequence.wrapping_add(1), deadline));
         Ok(sequence)
+    }
+    pub(super) fn confirm_switch_delivery(&mut self) -> Result<()> {
+        // 收到 0x0034 也证明主机已处理请求，可退休仍在途的切换包。
+        if let Some((boundary, _)) = self.switch.take() {
+            self.sender.acknowledgment(boundary)?;
+        }
+        Ok(())
+    }
+    pub(super) fn accept_control_header(&mut self) -> Result<()> {
+        if self.control_stream != Some(ControlStreamPhase::Handshake) || self.phase != Phase::Open {
+            return Err(RemoteError::Phase("需要持续控制握手响应"));
+        }
+        // 收到完整的 ctrl HTTP 200 后，请求已经送达。此时还没有发送二进制控制帧。
+        self.sender = Sender::new(self.sender.next);
+        self.control_stream = Some(ControlStreamPhase::Established);
+        Ok(())
     }
     pub fn acknowledge(&mut self, deadline: Instant, token: &CancellationToken) -> Result<()> {
         self.active(token)?;

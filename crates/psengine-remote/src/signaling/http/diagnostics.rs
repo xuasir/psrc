@@ -72,6 +72,7 @@ impl PsnClient {
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
         let bytes = bounded(
+            operation,
             async {
                 let mut bytes = zeroize::Zeroizing::new(Vec::new());
                 while let Some(chunk) = response

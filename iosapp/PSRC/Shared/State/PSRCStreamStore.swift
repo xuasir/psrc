@@ -10,23 +10,55 @@ final class PSRCStreamStore {
     var isPresentingSession = false
     var activeHost: PSConsoleHost?
     var state: PSStreamLifecycleState = .idle {
-        didSet { updateControllerGate() }
+        didSet {
+            switch state {
+            case .waking, .connecting:
+                if connectionWaitStartedAt == nil { connectionWaitStartedAt = now() }
+            default: connectionWaitStartedAt = nil
+            }
+            updateControllerGate()
+        }
     }
     var telemetry = PSStreamTelemetry()
+    @ObservationIgnored private var metricSampler = PSStreamMetricSampler()
+    private var metricMilestones = PSStreamMetricMilestones()
     var isMicMuted = true
+    private(set) var isAudioMuted = false
+    private var connectionWaitStartedAt: ContinuousClock.Instant?
+    private(set) var startupDetailKey = "stream.startup.connecting"
+    var connectionWaitSeconds: Int {
+        guard let start = connectionWaitStartedAt else { return 0 }
+        return max(0, Int((now() - start).components.seconds))
+    }
     var aspectMode: PSVideoAspectMode = .fit { didSet { updateRenderer() } }
     var renderPreset: PSMetalRenderPreset = .balanced { didSet { updateRenderer() } }
     var deband: PSVideoDebandMode = .off { didSet { updateRenderer() } }
+    var frameGenerationEnabled = false { didSet { updateRenderer() } }
+    var frameGenerationPacing: PSFrameGenerationPacing = .balanced { didSet { updateRenderer() } }
+    var frameGenerationResolution: PSFrameGenerationResolution = .p720 { didSet { updateRenderer() } }
     var touchOverlayMode: PSTouchOverlayMode = .hidden { didSet { virtualController?.resetVirtualInput(); updateControllerGate() } }
-    var showsControlsOverlay = true { didSet { updateControllerGate() } }
-    var showsDiagnosticsRail = false { didSet { updateControllerGate() } }
-    var showsPicturePanel = false { didSet { updateControllerGate() } }
+    var controlsSurface: PSStreamingControlsSurface = .controlCenter { didSet { updateControllerGate() } }
+    var showsControlsOverlay: Bool {
+        get { controlsSurface == .controlCenter }
+        set { setControlsSurface(.controlCenter, presented: newValue) }
+    }
+    var showsDiagnosticsRail: Bool {
+        get { controlsSurface == .diagnostics }
+        set { setControlsSurface(.diagnostics, presented: newValue) }
+    }
+    var showsPicturePanel: Bool {
+        get { controlsSurface == .picture }
+        set { setControlsSurface(.picture, presented: newValue) }
+    }
+    private func setControlsSurface(_ surface: PSStreamingControlsSurface, presented: Bool) {
+        if presented { controlsSurface = surface }
+        else if controlsSurface == surface { controlsSurface = .hidden }
+    }
     var showsDisconnectConfirmation = false { didSet { updateControllerGate() } }
     var loginPinErrorKey: String?
     var logs: [PSSessionLogEntry] = []
     var runtime: PSNativeStreamRuntime?
     var displayProhibited = false
-    var networkWarning = false
     var keyboardText: String? { didSet { updateControllerGate() } }
     var microphoneRequestPending = false
     private var microphoneToggleRevision: UInt64 = 0
@@ -34,10 +66,13 @@ final class PSRCStreamStore {
     @ObservationIgnored private var startingTask: Task<Void, Never>?
     @ObservationIgnored private var cleanupTask: Task<Void, Never>?
     @ObservationIgnored private var sessionEpoch = UUID()
+    @ObservationIgnored private var trace = PSStreamTrace()
+    private(set) var traceAttemptID: String?
     @ObservationIgnored private var nativeGeneration: UInt64 = 1
     @ObservationIgnored private var presentedGeneration: UInt64?
     @ObservationIgnored private var audioPlayedFrames: UInt64 = 0
     @ObservationIgnored private var selectedVideo = PSVideoTargetConfig.defaults(for: .ps5)
+    private(set) var activeVideoTarget: PSStreamTargetProfile = .ps5
     @ObservationIgnored private var audioSettings = PSAudioNetworkSettings()
     @ObservationIgnored private var headroom: Float = 1
     @ObservationIgnored private var accountStore: PSNAccountStore?
@@ -45,6 +80,7 @@ final class PSRCStreamStore {
     @ObservationIgnored private var sentSavedPIN = false
     @ObservationIgnored private var mediaMayStart = false
     @ObservationIgnored private var sceneIsActive = true
+    @ObservationIgnored private var suspendedInBackground = false
     @ObservationIgnored private var terminalNativeFailure = false
     @ObservationIgnored private var mediaStartupAt: ContinuousClock.Instant?
     @ObservationIgnored private var lastNativePhase: String?
@@ -57,6 +93,8 @@ final class PSRCStreamStore {
     @ObservationIgnored private var controllerGameplayActive = false
     @ObservationIgnored private var controllerDiagnosticAt = Date.distantPast
     @ObservationIgnored private var controllerAccepted = 0
+    @ObservationIgnored private var touchAccepted = 0
+    @ObservationIgnored private var touchRejected = 0
     @ObservationIgnored private var controllerRejected = 0
     @ObservationIgnored private var controllerFeedbackPackets = 0
     @ObservationIgnored private var controllerHapticPackets = 0
@@ -67,9 +105,15 @@ final class PSRCStreamStore {
         self.bridge = bridge; self.now = now
     }
     var isStreaming: Bool { if case .streaming = state { return true }; return false }
+    var activeAVMode: PSAudioVideoMode { audioSettings.avMode }
+    func metricContent(at ns: UInt64 = psrc_mobile_clock_ns()) -> PSStreamMetricContent {
+        return PSStreamMetricContent(sample: telemetry, milestones: metricMilestones, now: ns,
+                                     host: activeHost?.model.badgeText, target: currentVideo, audioSettings: audioSettings,
+                                     displayProhibited: displayProhibited)
+    }
     var allowsControllerOverlay: Bool { bridge.supportsStreaming }
     var virtualControlsEnabled: Bool {
-        isStreaming && sceneIsActive && !showsControlsOverlay && !showsDiagnosticsRail && !showsPicturePanel && !showsDisconnectConfirmation && keyboardText == nil
+        isStreaming && sceneIsActive && controlsSurface == .hidden && !showsDisconnectConfirmation && keyboardText == nil
     }
     func bindVirtualController(_ controller: PSRCControllerStore) {
         controllerInputSuspended = false; virtualController = controller; controller.stopInputPolling(); controller.resetVirtualInput()
@@ -118,37 +162,79 @@ final class PSRCStreamStore {
         if source == 1 {
             if result > 0 {controllerAccepted += 1} else if result < 0 {controllerRejected += 1}
             controllerGyroPeak = max(controllerGyroPeak, snapshot.gyro.map {abs($0)}.max() ?? 0)
-            if Date().timeIntervalSince(controllerDiagnosticAt) >= 5 {
-                controllerDiagnosticAt = Date()
-                appendLog(.info, subsystem: "app-input", message: "controller_runtime generation=\(nativeGeneration) enabled=\(controllerGameplayActive) accepted=\(controllerAccepted) rejected=\(controllerRejected) gyroPeak=\(controllerGyroPeak) feedback=\(controllerFeedbackPackets) haptics=\(controllerHapticPackets)")
-                controllerGyroPeak = 0
-            }
+        } else {
+            if result > 0 { touchAccepted += 1 } else if result < 0 { touchRejected += 1 }
         }
-        if result == 2 {showsControlsOverlay = true}
+        if Date().timeIntervalSince(controllerDiagnosticAt) >= 5 {
+            controllerDiagnosticAt = Date()
+            trace.event("inputQueueSnapshot", .input, [
+                "physicalAccepted": .count(controllerAccepted), "physicalRejected": .count(controllerRejected),
+                "touchAccepted": .count(touchAccepted), "touchRejected": .count(touchRejected), "enabled": .bool(controllerGameplayActive),
+                "gyroPeak": .measurement(Double(controllerGyroPeak)), "feedback": .count(controllerFeedbackPackets),
+                "haptics": .count(controllerHapticPackets)
+            ], category: .snapshot)
+            if controllerAccepted > 0 || controllerRejected > 0 {
+                appendLog(.info, subsystem: "app-input", message: "controller_runtime generation=\(nativeGeneration) enabled=\(controllerGameplayActive) accepted=\(controllerAccepted) rejected=\(controllerRejected) gyroPeak=\(controllerGyroPeak) feedback=\(controllerFeedbackPackets) haptics=\(controllerHapticPackets)")
+            }
+            controllerGyroPeak = 0
+        }
+        if result == 2, controlsSurface == .hidden { controlsSurface = .controlCenter }
     }
 
-    func startSession(for savedHost: PSConsoleHost, videoConfig: PSVideoTargetConfig, audioConfig: PSAudioNetworkSettings, preferredTouchMode: PSTouchOverlayMode, accountStore: PSNAccountStore? = nil, connectionRoute: PSStreamConnectionRoute = .automatic) async {
+    func startSession(for savedHost: PSConsoleHost, videoConfig: PSVideoTargetConfig, audioConfig: PSAudioNetworkSettings, preferredTouchMode: PSTouchOverlayMode, accountStore: PSNAccountStore? = nil, connectionRoute: PSStreamConnectionRoute = .automatic, videoTarget: PSStreamTargetProfile? = nil) async {
         var host = savedHost
-        if connectionRoute != .psn, let address = host.preferredDirectAddress { host.ipAddress = address }
+        let psnAvailable = accountStore?.hasIdentity ?? false
+        let useRemote = connectionRoute.usesPSN(for: host, psnAvailable: psnAvailable)
+        if !useRemote {
+            if connectionRoute == .automatic, let address = host.resolvedDirectAddress(preferLAN: host.hasFreshLAN) {
+                host.ipAddress = address
+            } else if connectionRoute == .direct, host.ipAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      let address = host.preferredDirectAddress {
+                host.ipAddress = address
+            }
+        }
+        let epoch = UUID()
+        let resolvedTarget = videoTarget ?? host.videoTarget(
+            for: connectionRoute,
+            directAddress: useRemote ? nil : host.ipAddress,
+            psnAvailable: psnAvailable
+        )
+        let effectiveVideo = bridge.usesNativeStreaming ? PSNativeSessionConfiguration.effectiveVideo(videoConfig, host: host) : videoConfig
         guard bridge.supportsStreaming, !bridge.usesNativeStreaming || host.isRegistered && host.credentialReference != nil else {
+            if runtime == nil && startingTask == nil && cleanupTask == nil {
+                trace.begin(epoch, route: useRemote ? "psn" : "direct", host: host, video: effectiveVideo, audio: audioConfig)
+                traceAttemptID = epoch.uuidString
+                trace.end(failed: true, reason: "credentials")
+            } else {
+                PSTrace.record("ios-streaming", "connectionRequestFailed", .lifecycle, ["reason": "credentials"], operation: epoch.uuidString)
+            }
             state = .interrupted(reason: psLocalizedString("stream.error.credentials")); return
         }
         if runtime != nil || startingTask != nil || cleanupTask != nil { await disconnect(putToSleep: false) }
-        let epoch = UUID(); sessionEpoch = epoch
+        sessionEpoch = epoch
+        trace.begin(epoch, route: useRemote ? "psn" : "direct", host: host, video: effectiveVideo, audio: audioConfig)
+        traceAttemptID = epoch.uuidString
+        touchAccepted = 0; touchRejected = 0
         controllerAccepted = 0; controllerRejected = 0; controllerFeedbackPackets = 0; controllerHapticPackets = 0
         controllerGyroPeak = 0; controllerDiagnosticAt = .distantPast
         self.accountStore = accountStore; activeHost = host
+        connectionWaitStartedAt = nil; startupDetailKey = "stream.startup.connecting"; isAudioMuted = false
         selectedConnectionRoute = connectionRoute; terminalNativeFailure = false; mediaStartupAt = nil; lastNativePhase = nil
-        selectedVideo = bridge.usesNativeStreaming ? PSNativeSessionConfiguration.effectiveVideo(videoConfig, host: host) : videoConfig
+        suspendedInBackground = false
+        activeVideoTarget = resolvedTarget
+        selectedVideo = effectiveVideo
+        frameGenerationEnabled = effectiveVideo.frameGenerationEnabled
+        frameGenerationPacing = effectiveVideo.frameGenerationPacing
+        frameGenerationResolution = effectiveVideo.frameGenerationResolution
         audioSettings = audioConfig; aspectMode = selectedVideo.aspectMode; renderPreset = selectedVideo.renderPreset; deband = selectedVideo.deband
         touchOverlayMode = preferredTouchMode
-        isMicMuted = true; microphoneErrorKey = nil; showsControlsOverlay = false; showsPicturePanel = false; showsDiagnosticsRail = false
-        showsDisconnectConfirmation = false; loginPinErrorKey = nil; displayProhibited = false; networkWarning = false
+        isMicMuted = true; microphoneErrorKey = nil; controlsSurface = .hidden
+        showsDisconnectConfirmation = false; loginPinErrorKey = nil; displayProhibited = false
         keyboardText = nil; presentedGeneration = nil; audioPlayedFrames = 0; sentSavedPIN = false; lastPINRequest = nil; mediaMayStart = false
-        telemetry = PSStreamTelemetry(); telemetry.codecLabel = selectedVideo.codec.rawValue
+        metricMilestones = .init(startedAtNs: psrc_mobile_clock_ns())
+        metricSampler = .init(); telemetry = .init()
         isPresentingSession = true; state = .connecting(hostName: host.nickname)
-        appendLog(.info, subsystem: "app-session", message: "开始连接 \(host.nickname)")
-        let useRemote = connectionRoute.usesPSN(for: host)
+        appendLog(.info, subsystem: "app-session", message: "开始连接 \(host.model.isPS5Family ? "PS5" : "PS4")")
         appendLog(.info, subsystem: "app-session", message: "selectedRoute=\(connectionRoute) route=\(useRemote ? "psn" : "direct")")
         let task = Task { [weak self] in
             guard let self else { return }
@@ -173,19 +259,22 @@ final class PSRCStreamStore {
                     let authorization: PSRemotePairingAuthorization?
                     if useRemote {
                         guard let accountStore else { throw PSRCBridgeError.psnAuthenticationRequired }
-                        authorization = try await accountStore.remotePairingAuthorization()
+                        authorization = try await PSTrace.$attemptID.withValue(epoch.uuidString) { try await accountStore.remotePairingAuthorization() }
                     } else { authorization = nil }
-                    let handle = try await self.bridge.prepareNativeSession(host: host, video: self.selectedVideo, audio: audioConfig, remote: authorization)
+                    let handle = try await PSTrace.$attemptID.withValue(epoch.uuidString) {
+                        try await self.bridge.prepareNativeSession(host: host, video: self.selectedVideo, audio: audioConfig, remote: authorization)
+                    }
+                    self.trace.setGeneration(handle.generation)
                     opened = handle
                     try Task.checkCancellation()
                     guard self.sessionEpoch == epoch else { throw CancellationError() }
-                    let runtime = try PSNativeStreamRuntime(handle: handle, video: self.selectedVideo, audioSettings: audioConfig) { [weak self] event in
+                    let runtime = try PSNativeStreamRuntime(handle: handle, video: self.currentVideo, audioSettings: audioConfig) { [weak self] event in
                         guard let self, self.sessionEpoch == epoch else { return }
                         await self.consume(event)
                     }
                     self.runtime = runtime; self.nativeGeneration = handle.generation; self.configureController(); self.virtualController?.refreshRawInput()
                     runtime.start(); opened = nil
-                    if !self.sceneIsActive { await runtime.sceneChanged(active: false) }
+                    if self.suspendedInBackground { await runtime.sceneChanged(active: false) }
                 } else {
                     self.telemetry = try await self.bridge.openSession(host: host, video: videoConfig)
                     try Task.checkCancellation()
@@ -196,6 +285,7 @@ final class PSRCStreamStore {
                 if let opened { await Task.detached { try? await opened.close(putToSleep: false) }.value }
                 guard self.sessionEpoch == epoch, !Task.isCancelled else { return }
                 self.state = .interrupted(reason: psLocalizedString((error as? PSRCBridgeError) == .psnAuthenticationRequired ? "stream.error.authorization" : "stream.error.connect_failed"))
+                self.trace.end(failed: true, reason: PSTrace.failureCode(error))
                 self.appendLog(.error, subsystem: "app-session", message: "连接失败：\(error)")
             }
         }
@@ -207,6 +297,11 @@ final class PSRCStreamStore {
         guard let host = activeHost, !terminalNativeFailure else { return }
         switch event {
         case .generation(let generation):
+            trace.setGeneration(generation)
+            metricMilestones = .init(startedAtNs: psrc_mobile_clock_ns(), generation: generation,
+                                     recoveryReason: metricMilestones.recoveryReason)
+            metricSampler = .init(); telemetry = .init()
+            connectionWaitStartedAt = nil; startupDetailKey = "stream.startup.connecting"; controlsSurface = .hidden
             nativeGeneration = generation; presentedGeneration = nil; mediaMayStart = false; virtualController?.stopFeedback(); configureController(); virtualController?.refreshRawInput()
             mediaStartupAt = nil; lastNativePhase = nil; mediaDiagnosticTimes.removeAll()
             lastVideoProgress = nil; lastPresentedFrames = 0
@@ -215,27 +310,48 @@ final class PSRCStreamStore {
         case .firstVideo(let generation):
             guard generation == nativeGeneration else { return }
             if presentedGeneration != generation {
+                if metricMilestones.firstPlaybackMs == nil {
+                    metricMilestones.firstPlaybackMs = metricMilestones.elapsedMs(at: psrc_mobile_clock_ns())
+                }
+                trace.event("displayFirstPresent", .presentation, importance: .essential)
                 appendLog(.info, subsystem: "psrc-media", message: "first_video_presented generation=\(generation)")
             }
             presentedGeneration = generation
             mediaStartupAt = nil
             if mediaMayStart { state = .streaming(hostName: host.nickname) }
         case .status(let status, let media, let audio):
+            trace.setGeneration(nativeGeneration)
+            trace.sample(status, media, audio)
+            let sampleNs = status.clockNs ?? psrc_mobile_clock_ns()
+            if status.snapshot.controlReady, metricMilestones.controlReadyMs == nil {
+                metricMilestones.controlReadyMs = metricMilestones.elapsedMs(at: sampleNs)
+            }
+            if sceneIsActive, let sample = metricSampler.observe(status, media: media, audio: audio, at: sampleNs) {
+                telemetry = sample
+            }
+            switch status.snapshot.phase {
+            case "authenticating": startupDetailKey = "stream.startup.authenticating"
+            case "streaming": startupDetailKey = audioSettings.avMode == .audioOnly ? "stream.startup.audio" : "stream.startup.video"
+            default: startupDetailKey = "stream.startup.connecting"
+            }
             runtime?.controlReadyChanged(status.snapshot.controlReady)
             if lastNativePhase != status.snapshot.phase {
                 lastNativePhase = status.snapshot.phase
                 let recovery = status.snapshot.recovery
+                if let reason = recovery.interruptionReason {
+                    metricMilestones.recoveryReason = PSTrace.reason(reason)
+                }
                 let detail = recovery.interruptionReason ?? status.snapshot.message ?? ""
+                var fields: PSTraceFields = [
+                    "phase": .string(status.snapshot.phase), "route": .string(status.route), "controlReady": .bool(status.snapshot.controlReady),
+                    "resumeAttempt": .count(recovery.resumeAttempt), "resumeLimit": .count(recovery.resumeAttemptLimit),
+                    "reason": .string(PSTrace.reason(detail))
+                ]
+                fields.merge(PSTrace.serviceFields(detail)) { _, value in value }
+                trace.event(status.snapshot.phase == "error" ? "streamInterrupted" : "phaseChanged", .lifecycle, fields, importance: .essential)
                 appendLog(status.snapshot.phase == "error" ? .error : .info, subsystem: "app-session",
                           message: "phase=\(status.snapshot.phase) route=\(status.route) generation=\(nativeGeneration) recovery=\(recovery.resumeAttempt)/\(recovery.resumeAttemptLimit) \(detail)")
             }
-            telemetry.fps = media.fps; telemetry.bitrateMbps = status.bitrateKbps / 1000; telemetry.rttMs = status.rttMs ?? 0
-            let total = status.receivedPackets + status.lostPackets
-            telemetry.packetLossPercent = total > 0 ? Double(status.lostPackets) * 100 / Double(total) : 0
-            telemetry.droppedFrames = Int(clamping: status.queueDropped + status.protocolDropped + media.staleFrames + media.candidateReplaced + media.decoderRejected + media.decoderDropped)
-            telemetry.lostFrames = Int(clamping: status.lostFrames); telemetry.decodeQueueDepth = media.decodeQueueDepth; telemetry.pendingFrameAgeMs = media.pendingAgeMs
-            if media.width > 0 { telemetry.resolutionLabel = "\(media.width)×\(media.height)" }
-            networkWarning = telemetry.packetLossPercent >= Double(audioSettings.packetLossWarningPercent)
             displayProhibited = status.displayProhibited
             mediaMayStart = status.snapshot.phase == "streaming" && !status.paused && status.loginPinRequested == nil
             if status.loginPinRequested == nil { lastPINRequest = nil }
@@ -246,11 +362,20 @@ final class PSRCStreamStore {
             } else if status.paused { state = .interrupted(reason: psLocalizedString("stream.phase.paused")) }
             else if status.snapshot.phase == "error" {
                 presentedGeneration = nil
-                let key = status.snapshot.recovery.resumeAttempt >= status.snapshot.recovery.resumeAttemptLimit ? "stream.error.interrupted" : "stream.error.recovering"
+                let recovery = status.snapshot.recovery
+                let key = switch PSTrace.reason(recovery.interruptionReason ?? "") {
+                case "console_start_unconfirmed": "stream.error.console_start_unconfirmed"
+                case "console_member_missing": "stream.error.console_member_missing"
+                case "registration_data_missing": "stream.error.registration_data_missing"
+                default: recovery.interrupted ? "stream.error.recovering" : "stream.error.interrupted"
+                }
                 state = .interrupted(reason: psLocalizedString(key))
             }
             else if status.snapshot.phase == "streaming" {
                 if audioSettings.avMode == .audioOnly && audio.playedFrames > audioPlayedFrames {
+                    if metricMilestones.firstPlaybackMs == nil {
+                        metricMilestones.firstPlaybackMs = metricMilestones.elapsedMs(at: psrc_mobile_clock_ns())
+                    }
                     presentedGeneration = nativeGeneration
                     state = .streaming(hostName: host.nickname)
                 }
@@ -264,6 +389,8 @@ final class PSRCStreamStore {
                     lastVideoProgress = instant
                 } else if let progress = lastVideoProgress, instant - progress >= .seconds(10) {
                     lastVideoProgress = instant
+                    metricMilestones.recoveryReason = "stalled"
+                    trace.event("videoStalled", .recovery, ["presented": .count(media.presented)], importance: .essential)
                     appendLog(.warning, subsystem: "app-session", message: "video_stalled generation=\(nativeGeneration)，沿共享恢复入口重建")
                     do { try await runtime?.reportVideoStall(generation: nativeGeneration) }
                     catch { finishNativeSession(reasonKey: "stream.error.media_failed", subsystem: "app-session", message: "video_stall_recovery：\(error)") }
@@ -277,8 +404,11 @@ final class PSRCStreamStore {
                     finishNativeSession(reasonKey: "stream.error.media_timeout", subsystem: "platform-media", message: "正式媒体就绪后 10 秒内未出现有效播放")
                 }
             } else { mediaStartupAt = nil }
-        case .microphoneMuted(let muted): isMicMuted = muted
+        case .microphoneMuted(let muted):
+            trace.event("microphoneStateChanged", .mediaSupply, ["muted": .bool(muted)])
+            isMicMuted = muted
         case .warning(let message):
+            trace.event("runtimeWarning", .mediaSupply, ["reason": .string(PSTrace.reason(message))])
             if message.hasPrefix("microphone_permission") {microphoneErrorKey = "stream.microphone.permission"}
             else if message.hasPrefix("microphone") {microphoneErrorKey = "stream.microphone.unavailable"}
             appendLog(.warning, subsystem: "platform-media", message: message)
@@ -302,7 +432,14 @@ final class PSRCStreamStore {
         appendLog(.error, subsystem: subsystem, message: message)
         let runtime = runtime; self.runtime = nil
         // 消费回调返回后再等待轮询结束，保证清理与重试使用同一回收路径。
-        cleanupTask = Task { try? await runtime?.stop(putToSleep: false) }
+        trace.event("terminalFailure", .recovery, PSTrace.serviceFields(message).merging(["reason": .string(reasonKey)]) { _, value in value }, importance: .essential)
+        var closingTrace = trace
+        trace = PSStreamTrace(writer: closingTrace.writer)
+        cleanupTask = Task {
+            do { try await runtime?.stop(putToSleep: false) }
+            catch { closingTrace.event("cleanupFailed", .lifecycle, ["reason": .string(PSTrace.failureCode(error))]) }
+            closingTrace.end(failed: true, reason: reasonKey)
+        }
     }
 
     private func consumeControl(_ packet: PSNativeMediaPacket, host: PSConsoleHost) async {
@@ -329,6 +466,14 @@ final class PSRCStreamStore {
             } catch { appendLog(.error, subsystem: "app-psn", message: "授权刷新失败：\(error)") }
         } else {
             let metadata = packet.metadata
+            if let event = metadata.event {
+                switch event {
+                case "videoRecovery", "mediaWarning":
+                    trace.event(event, .recovery, ["reason": .string(PSTrace.reason(metadata.message ?? ""))], importance: .debug)
+                case "keyboardChanged": break
+                default: trace.event(event, .lifecycle, ["prohibited": metadata.prohibited.map(PSTraceValue.bool) ?? .null])
+                }
+            }
             switch metadata.event {
             case "hostStandby", "wakeSubmitted":
                 state = .waking(hostName: host.nickname)
@@ -343,10 +488,13 @@ final class PSRCStreamStore {
             case "fatal": finishNativeSession(reasonKey: "stream.error.connect_failed", subsystem: "app-session", message: metadata.message ?? "session_fatal")
             case "videoRecovery", "mediaWarning":
                 if let message = metadata.message {
-                    let reason = ["assembly", "gap", "bitstream", "reference", "decoder", "idr"].first { message.contains("reason=\($0)") } ?? "mediaWarning"
+                    let knownReasons = ["assembly", "gap", "bitstream", "reference", "decoder", "idr"]
+                    let reason = knownReasons.first { metadata.reason == $0 || message.contains("reason=\($0)") } ?? "mediaWarning"
+                    if metadata.event == "videoRecovery", reason != "idr" { metricMilestones.recoveryReason = reason }
                     let instant = now()
                     if mediaDiagnosticTimes[reason].map({ instant - $0 >= .seconds(1) }) ?? true {
                         mediaDiagnosticTimes[reason] = instant
+                        trace.event("mediaRecoveryObserved", .recovery, ["reason": .string(reason)])
                         appendLog(.warning, subsystem: "psengine-stream", message: message)
                     }
                 }
@@ -365,7 +513,11 @@ final class PSRCStreamStore {
         } catch { loginPinErrorKey = "stream.pin.invalid"; return false }
     }
     func updateAudioSettings(_ settings: PSAudioNetworkSettings) async {
-        do { try await runtime?.updateAudio(settings) }
+        let lockedMode = audioSettings.avMode
+        var synced = settings
+        synced.avMode = lockedMode
+        audioSettings = synced
+        do { try await runtime?.updateAudio(synced) }
         catch { appendLog(.warning, subsystem: "platform-media", message: "audio_configuration: \(error)") }
     }
     func toggleMicrophone() async {
@@ -385,11 +537,18 @@ final class PSRCStreamStore {
         }
         else if !bridge.usesNativeStreaming { isMicMuted = desired }
     }
+    func toggleAudio() {
+        guard isStreaming, let runtime else { return }
+        let muted = !isAudioMuted
+        do { try runtime.setAudioMuted(muted); isAudioMuted = muted }
+        catch { appendLog(.warning, subsystem: "psrc-media", message: "audio_mute: \(error)") }
+    }
     func retrySession() async {
         guard let host = activeHost else { return }
         if let runtime {
             guard runtime.canRetry else { return }
             let epoch = sessionEpoch
+            trace.event("retryRequested", .recovery, category: .decision)
             state = .connecting(hostName: host.nickname)
             do { try await runtime.retry() }
             catch {
@@ -399,20 +558,36 @@ final class PSRCStreamStore {
                 }
             }
         } else {
-            var video = selectedVideo; video.aspectMode = aspectMode; video.renderPreset = renderPreset; video.deband = deband
-            await startSession(for: host, videoConfig: video, audioConfig: audioSettings, preferredTouchMode: touchOverlayMode, accountStore: accountStore, connectionRoute: selectedConnectionRoute)
+            await startSession(for: host, videoConfig: currentVideo, audioConfig: audioSettings, preferredTouchMode: touchOverlayMode, accountStore: accountStore, connectionRoute: selectedConnectionRoute, videoTarget: activeVideoTarget)
         }
     }
     func updateDisplayHeadroom(_ value: Float) { headroom = max(1, value); updateRenderer() }
-    private func updateRenderer() {
-        var video = selectedVideo; video.aspectMode = aspectMode; video.renderPreset = renderPreset; video.deband = deband
-        runtime?.updateVideo(video, headroom: headroom)
+    private var currentVideo: PSVideoTargetConfig {
+        var video = selectedVideo
+        video.aspectMode = aspectMode; video.renderPreset = renderPreset; video.deband = deband
+        video.frameGenerationEnabled = frameGenerationEnabled
+        video.frameGenerationPacing = frameGenerationPacing
+        video.frameGenerationResolution = frameGenerationResolution
+        return video
     }
-    func sceneChanged(active: Bool, policy: PSSuspendAction) async {
+    private func updateRenderer() {
+        runtime?.updateVideo(currentVideo, headroom: headroom)
+    }
+    /// 仅在真正切到后台时执行暂停/断开/休眠策略；系统弹窗或控制中心引起的 `.inactive` 只暂停输入门控。
+    func sceneChanged(active: Bool, inBackground: Bool = false, policy: PSSuspendAction) async {
+        let enteringBackground = !active && inBackground
+        if sceneIsActive != active, enteringBackground || (active && suspendedInBackground), bridge.usesNativeStreaming {
+            metricSampler = .init(); telemetry = .init()
+        }
         sceneIsActive = active; updateControllerGate()
         guard isPresentingSession else { return }
-        if active { await runtime?.sceneChanged(active: true) }
-        else {
+        if active {
+            if suspendedInBackground {
+                suspendedInBackground = false
+                await runtime?.sceneChanged(active: true)
+            }
+        } else if enteringBackground {
+            suspendedInBackground = true
             switch policy {
             case .pauseOnly: await runtime?.sceneChanged(active: false)
             case .disconnect: await disconnect(putToSleep: false)
@@ -445,36 +620,31 @@ final class PSRCStreamStore {
         startingTask?.cancel(); await startingTask?.value; startingTask = nil
         await cleanupTask?.value; cleanupTask = nil
         showsDisconnectConfirmation = false
+        var cleanupFailed = false
         let runtime = runtime; self.runtime = nil
-        if let runtime { do { try await runtime.stop(putToSleep: putToSleep) } catch { appendLog(.warning, subsystem: "app-session", message: "退出清理：\(error)") } }
+        if let runtime { do { try await runtime.stop(putToSleep: putToSleep) } catch { cleanupFailed = true; appendLog(.warning, subsystem: "app-session", message: "退出清理：\(error)") } }
         else if let activeHost, !bridge.usesNativeStreaming { await bridge.disconnectSession(host: activeHost, putToSleep: putToSleep) }
+        trace.end(failed: cleanupFailed, reason: cleanupFailed ? "cleanup" : putToSleep ? "standby" : "userDisconnect")
         state = .disconnected(summary: psLocalizedString(putToSleep ? "stream.disconnected.sleep" : "stream.disconnected.normal"))
+        controlsSurface = .hidden
         isPresentingSession = false; activeHost = nil; keyboardText = nil; accountStore = nil
     }
     func appendLog(_ level: PSSessionLogLevel, subsystem: String, message: String) {
-        logs.insert(PSSessionLogEntry(level: level, subsystem: subsystem, message: message), at: 0)
+        logs.insert(PSSessionLogEntry(level: level, subsystem: subsystem, message: PSTraceRedactor.text(message, hideAddresses: false)), at: 0)
         if logs.count > 200 { logs.removeLast(logs.count - 200) }
         // 系统日志保留有界脱敏诊断，便于直接读取 My Mac / iOS 失败现场。
-        let diagnostic = String(Self.sanitizedLogMessage(message).prefix(512))
+        let diagnostic = String(PSTraceRedactor.text(message).prefix(512))
         switch level {
         case .info: Self.logger.notice("[\(subsystem, privacy: .public)] \(diagnostic, privacy: .public)")
         case .warning: Self.logger.warning("[\(subsystem, privacy: .public)] \(diagnostic, privacy: .public)")
         case .error: Self.logger.error("[\(subsystem, privacy: .public)] \(diagnostic, privacy: .public)")
         }
     }
-    private static func sanitizedLogMessage(_ message: String) -> String {
-        message
-            .replacingOccurrences(of: #"\b(?:\d{1,3}\.){3}\d{1,3}\b"#, with: "***.***.***.***", options: .regularExpression)
-            .replacingOccurrences(of: #"(?i)(?:Bearer\s+|(?:accessToken|refreshToken|rpKey|rpRegistKey)[=:]\s*)[^\s,;]+"#, with: "[redacted]", options: .regularExpression)
-    }
     func clearLogs() { logs.removeAll() }
     func exportLogs(sanitized: Bool, streamerMode: Bool, additional: [PSSessionLogEntry] = []) -> String {
         let formatter = ISO8601DateFormatter()
         return (logs + additional).sorted { $0.timestamp < $1.timestamp }.map { entry in
-            var message = entry.message
-            if sanitized || streamerMode {
-                message = Self.sanitizedLogMessage(message)
-            }
+            let message = PSTraceRedactor.text(entry.message, hideAddresses: sanitized || streamerMode)
             return "\(formatter.string(from: entry.timestamp)) [\(entry.level.rawValue)] [\(entry.subsystem)] \(message)"
         }.joined(separator: "\n")
     }

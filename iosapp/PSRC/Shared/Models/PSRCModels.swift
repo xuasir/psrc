@@ -123,6 +123,13 @@ struct PSConsoleHost: Identifiable, Hashable, Codable, Sendable {
     var credentialReference: String? = nil
     var pairingAccountID: String? = nil
     var registrationPort: Int = 9295
+    /// 用户手动指定非局域网默认地址后设为 true，防止后续 LAN DDP 静默覆盖。
+    var preferredDirectAddressLocked: Bool? = nil
+
+    var isDirectAddressLocked: Bool {
+        get { preferredDirectAddressLocked ?? false }
+        set { preferredDirectAddressLocked = newValue ? true : nil }
+    }
 
     var preferredDirectAddress: String? {
         ([ipAddress] + (directAddresses ?? []))
@@ -130,6 +137,27 @@ struct PSConsoleHost: Identifiable, Hashable, Codable, Sendable {
             .first { !$0.isEmpty }
     }
     var hasDirectRoute: Bool { preferredDirectAddress != nil }
+    var hasNonLANDirectAddress: Bool {
+        let candidates = ([ipAddress] + (directAddresses ?? []))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return candidates.contains { !Self.isPrivateLANAddress($0) }
+    }
+    func resolvedDirectAddress(preferLAN: Bool) -> String? {
+        if preferLAN && hasFreshLAN && !isDirectAddressLocked,
+           let lan = lanAddress?.trimmingCharacters(in: .whitespacesAndNewlines), !lan.isEmpty {
+            return lan
+        }
+        if !preferLAN, let preferred = preferredDirectAddress {
+            if !Self.isPrivateLANAddress(preferred) { return preferred }
+            if let external = (directAddresses ?? [])
+                .map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) })
+                .first(where: { !$0.isEmpty && !Self.isPrivateLANAddress($0) }) {
+                return external
+            }
+        }
+        return preferredDirectAddress
+    }
     var hasPSNRoute: Bool {
         guard psnRemotePlayEnabled != false else { return false }
         if model.isPS5Family { return psnDUID != nil }
@@ -143,14 +171,56 @@ struct PSConsoleHost: Identifiable, Hashable, Codable, Sendable {
         if powerState == .standby && hasFreshLAN { return .wakeAndConnect }
         return hasDirectRoute || hasPSNRoute ? .connect : .check
     }
-    var routeLabelKey: String {
+    var routeLabelKey: String { routeLabelKey(psnAvailable: true) }
+    func routeLabelKey(psnAvailable: Bool) -> String {
         if hasFreshLAN { return "host.route.lan" }
+        if PSStreamConnectionRoute.automatic.usesPSN(for: self, psnAvailable: psnAvailable) && hasPSNRoute {
+            return "host.route.psn"
+        }
         if hasDirectRoute { return "host.route.direct" }
         return "host.route.psn"
     }
-    var videoTarget: PSStreamTargetProfile {
-        if hasFreshLAN && model.isPS5Family { return .local }
-        return model.isPS5Family ? .ps5 : .ps4
+    var videoTarget: PSStreamTargetProfile { videoTarget(for: .automatic) }
+    func videoTarget(for route: PSStreamConnectionRoute, directAddress: String? = nil, psnAvailable: Bool = true) -> PSStreamTargetProfile {
+        let usesPSN = (hasDirectRoute || hasPSNRoute) && route.usesPSN(for: self, psnAvailable: psnAvailable)
+        if usesPSN { return model.isPS5Family ? .ps5 : .ps4 }
+        let targetAddress = (directAddress ?? resolvedDirectAddress(preferLAN: hasFreshLAN))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let targetAddress, !targetAddress.isEmpty {
+            // 局域网私有地址（或当前活跃 LAN 地址）统一命中本地局域网画质，不再受 90 秒发现缓存过期限制。
+            let normalizedLAN = lanAddress?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if Self.isPrivateLANAddress(targetAddress) || (hasFreshLAN && targetAddress == normalizedLAN) {
+                return .local
+            }
+            return model.isPS5Family ? .ps5 : .ps4
+        }
+        return hasFreshLAN ? .local : (model.isPS5Family ? .ps5 : .ps4)
+    }
+    static func isPrivateLANAddress(_ raw: String) -> Bool {
+        var host = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !host.isEmpty else { return false }
+        if host.hasPrefix("["), let close = host.firstIndex(of: "]") {
+            host = String(host[host.index(after: host.startIndex)..<close])
+        } else if host.filter({ $0 == ":" }).count == 1, let colon = host.firstIndex(of: ":") {
+            host = String(host[..<colon])
+        }
+        if let zone = host.firstIndex(of: "%") { host = String(host[..<zone]) }
+        if host == "localhost" || host == "::1" { return true }
+        let ipv4 = host.split(separator: ".", omittingEmptySubsequences: false).compactMap { UInt8($0) }
+        if ipv4.count == 4 {
+            switch (ipv4[0], ipv4[1]) {
+            case (10, _), (127, _): return true
+            case (172, 16...31): return true
+            case (192, 168), (169, 254): return true
+            default: return false
+            }
+        }
+        if host.contains(":") {
+            let prefix = host.prefix(4)
+            if prefix.hasPrefix("fc") || prefix.hasPrefix("fd") { return true }
+            if prefix.hasPrefix("fe8") || prefix.hasPrefix("fe9") || prefix.hasPrefix("fea") || prefix.hasPrefix("feb") { return true }
+        }
+        return false
     }
     static func candidate(name: String, address: String, model: PSConsoleModel) -> PSConsoleHost {
         PSConsoleHost(id: UUID().uuidString, nickname: name.isEmpty ? model.badgeText : name,
@@ -268,7 +338,7 @@ enum PSAppLanguage: String, CaseIterable, Identifiable, Codable, Sendable {
 }
 
 enum PSStartupTab: String, CaseIterable, Identifiable, Codable, Sendable {
-    static var allCases: [Self] { [.hosts, .controller, .settings] }
+    static var allCases: [Self] { [.hosts, .remote, .controller, .settings] }
     case hosts
     case remote
     case controller
@@ -325,10 +395,33 @@ enum PSVideoCodec: String, CaseIterable, Identifiable, Codable, Sendable {
     var id: String { rawValue }
 }
 
+enum PSFrameGenerationPacing: String, CaseIterable, Identifiable, Codable, Sendable {
+    case lowLatency, balanced, smooth
+    var id: Self { self }
+    var cycles: Int {
+        switch self { case .lowLatency: 1; case .balanced: 2; case .smooth: 3 }
+    }
+    /// 锚定原帧所需最小目标周期前瞻；低延迟保留 ≥0.65 周期中点计算窗，避免 0 ms 必过 deadline。
+    var leadCycles: Double {
+        switch self { case .lowLatency: 1.65; case .balanced: 2.0; case .smooth: 3.0 }
+    }
+    var localizationKey: String { "video.generation.pacing." + rawValue }
+}
+
+enum PSFrameGenerationResolution: String, CaseIterable, Identifiable, Codable, Sendable {
+    case automatic, p540, p720, p1080
+    var id: Self { self }
+    var localizationKey: String { "video.generation.resolution." + rawValue }
+}
+
 struct PSVideoTargetConfig: Equatable, Codable, Sendable {
+    static let bitrateRangeMbps = 5.0...200.0
+
     var resolution: PSVideoResolution
     var fps: PSVideoFPS
-    var bitrateMbps: Double
+    var bitrateMbps: Double {
+        didSet { bitrateMbps = Self.clampedBitrate(bitrateMbps) }
+    }
     var codec: PSVideoCodec
     var aspectMode: PSVideoAspectMode
     var renderPreset: PSMetalRenderPreset
@@ -337,8 +430,18 @@ struct PSVideoTargetConfig: Equatable, Codable, Sendable {
     var hdrToneMapping: PSHDRToneMappingMode = .automatic
     var deband: PSVideoDebandMode = .off
 
+    var frameGenerationEnabled = false
+    var frameGenerationPacing: PSFrameGenerationPacing = .balanced
+    var frameGenerationResolution: PSFrameGenerationResolution = .p720
+
     private enum CodingKeys: String, CodingKey {
+        case frameGenerationEnabled, frameGenerationPacing, frameGenerationResolution
         case resolution, fps, bitrateMbps, codec, aspectMode, renderPreset, displayP3Enabled, sharpening, hdrToneMapping, deband
+    }
+
+    private static func clampedBitrate(_ mbps: Double) -> Double {
+        guard !mbps.isNaN else { return bitrateRangeMbps.lowerBound }
+        return min(max(mbps, bitrateRangeMbps.lowerBound), bitrateRangeMbps.upperBound)
     }
 
     static func defaults(for target: PSStreamTargetProfile) -> PSVideoTargetConfig {
@@ -385,7 +488,7 @@ extension PSVideoTargetConfig {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         resolution = try values.decode(PSVideoResolution.self, forKey: .resolution)
         fps = try values.decode(PSVideoFPS.self, forKey: .fps)
-        bitrateMbps = try values.decode(Double.self, forKey: .bitrateMbps)
+        bitrateMbps = Self.clampedBitrate(try values.decode(Double.self, forKey: .bitrateMbps))
         codec = try values.decode(PSVideoCodec.self, forKey: .codec)
         aspectMode = try values.decode(PSVideoAspectMode.self, forKey: .aspectMode)
         renderPreset = try values.decode(PSMetalRenderPreset.self, forKey: .renderPreset)
@@ -394,6 +497,9 @@ extension PSVideoTargetConfig {
         // 旧档案保留原画质配置，新增显示处理采用明确默认值。
         hdrToneMapping = try values.decodeIfPresent(PSHDRToneMappingMode.self, forKey: .hdrToneMapping) ?? .automatic
         deband = try values.decodeIfPresent(PSVideoDebandMode.self, forKey: .deband) ?? .off
+        frameGenerationEnabled = try values.decodeIfPresent(Bool.self, forKey: .frameGenerationEnabled) ?? false
+        frameGenerationPacing = try values.decodeIfPresent(PSFrameGenerationPacing.self, forKey: .frameGenerationPacing) ?? .balanced
+        frameGenerationResolution = try values.decodeIfPresent(PSFrameGenerationResolution.self, forKey: .frameGenerationResolution) ?? .p720
     }
 }
 
@@ -439,7 +545,13 @@ struct PSGeneralSettings: Equatable, Codable, Sendable {
     var streamerMode: Bool = false
     var disconnectAction: PSDisconnectAction = .askEveryTime
     var suspendAction: PSSuspendAction = .pauseOnly
+    var traceProfile: PSTraceProfile?
+    var traceLightweight: Bool?
     var verboseLogging: Bool = false
+    var recordingProfile: PSTraceProfile {
+        get { traceProfile ?? (verboseLogging ? .dev : PSTracePolicy.defaultProfile) }
+        set { traceProfile = newValue; verboseLogging = newValue == .dev }
+    }
     var sanitizeLogs: Bool = true
 }
 
@@ -726,12 +838,15 @@ struct PSControllerPreferences: Equatable, Codable, Sendable {
 
 enum PSStreamConnectionRoute: Sendable, Equatable {
     case automatic, direct, psn
-    func usesPSN(for host: PSConsoleHost) -> Bool {
+    func usesPSN(for host: PSConsoleHost, psnAvailable: Bool = true) -> Bool {
         switch self {
-        case .psn: true
-        case .direct: false
-        // example 的手工/已配对地址直接连接；PSN 入口承接明确远程目标。
-        case .automatic: !host.hasDirectRoute
+        case .psn: return true
+        case .direct: return false
+        case .automatic:
+            // 当前局域网可达优先走本地直连；离开局域网且未配置公网直连地址时，优先自动切 PSN。
+            if host.hasFreshLAN { return false }
+            if !host.hasDirectRoute { return true }
+            return host.hasPSNRoute && psnAvailable && !host.hasNonLANDirectAddress
         }
     }
 }
@@ -744,19 +859,6 @@ enum PSStreamLifecycleState: Equatable, Sendable {
     case streaming(hostName: String)
     case interrupted(reason: String)
     case disconnected(summary: String)
-}
-
-struct PSStreamTelemetry: Equatable, Sendable {
-    var fps: Double = 0
-    var bitrateMbps: Double = 0
-    var rttMs: Double = 0
-    var packetLossPercent: Double = 0
-    var droppedFrames: Int = 0
-    var lostFrames: Int = 0
-    var decodeQueueDepth: Int = 0
-    var pendingFrameAgeMs: Double = 0
-    var codecLabel: String = "—"
-    var resolutionLabel: String = "—"
 }
 
 enum PSSessionLogLevel: String, Codable, Sendable {

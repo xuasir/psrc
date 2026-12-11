@@ -79,7 +79,11 @@ impl PsnSession {
                     return Err(error);
                 }
             };
-            let mut socket = self
+            log::info!(
+                "PSN连接阶段：port={port:?} stage=punch_start candidates={}",
+                remote.candidates.len()
+            );
+            let mut socket = match self
                 .drive_udp(
                     prepared.punch(&remote, config, deadline, &operation),
                     deadline,
@@ -87,7 +91,21 @@ impl PsnSession {
                     &operation,
                     PunchedSocket::close,
                 )
-                .await?;
+                .await
+            {
+                Ok(socket) => {
+                    log::info!(
+                        "PSN连接阶段：port={port:?} stage=punch_done sent={} received={}",
+                        socket.stats.sent,
+                        socket.stats.received
+                    );
+                    socket
+                }
+                Err(error) => {
+                    log::warn!("PSN候选探测失败：port={port:?} stage=punch_failed cause={error}");
+                    return Err(error);
+                }
+            };
             let accepted = async {
                 self.accept_verified(port, socket.proof(), deadline, token)
                     .await?;

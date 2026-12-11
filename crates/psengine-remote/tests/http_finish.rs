@@ -2,7 +2,7 @@ mod support;
 use app_core::CancellationToken;
 use psengine_remote::{
     rudp::{
-        wire::{self, Kind},
+        wire::{self, Kind, Packet},
         Config, Connection, HandshakeSeed, RudpStream,
     },
     RemoteError,
@@ -12,6 +12,48 @@ use std::{
     time::{Duration, Instant},
 };
 use support::*;
+
+#[test]
+fn complete_http_response_accepts_companion_segments_before_and_during_finish() {
+    let (socket, host) = sockets();
+    let original = socket.local_addr().unwrap();
+    let response = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
+    let peer = std::thread::spawn(move || {
+        let mut peer = Peer::handshake(host, 30, false);
+        assert_eq!(peer.data(), b"request");
+        send(
+            &peer.socket,
+            &Packet::session(peer.local, peer.remote, response).unwrap(),
+        );
+        let next = peer.local.wrapping_add(1);
+        peer.wait_ack(next);
+        // 第二次 ACK 来自 finish_http，确保另一个伴随段在收尾期间到达。
+        peer.wait_ack(next);
+        send(
+            &peer.socket,
+            &[
+                Packet::new(
+                    Kind::Other(0x2400),
+                    [next.to_be_bytes(), peer.remote.to_be_bytes()].concat(),
+                ),
+                Packet::new(Kind::Finish, vec![]),
+            ],
+        );
+        peer.socket
+    });
+    let token = CancellationToken::default();
+    let mut stream = open(socket, &token);
+    stream.write_all(b"request").unwrap();
+    let mut bytes = vec![0; response.len()];
+    stream.read_exact(&mut bytes).unwrap();
+    assert_eq!(&bytes[..], response);
+    stream.finish_http(deadline()).unwrap();
+    assert_eq!(
+        stream.into_socket().unwrap().local_addr().unwrap(),
+        original
+    );
+    let _host = peer.join().unwrap();
+}
 
 fn open(socket: std::net::UdpSocket, token: &CancellationToken) -> RudpStream {
     open_with_config(socket, token, config())
@@ -27,6 +69,47 @@ fn open_with_config(
         .handshake(HandshakeSeed::random().unwrap(), deadline(), token)
         .unwrap();
     RudpStream::new(connection, token.clone()).unwrap()
+}
+
+#[test]
+fn ambiguous_http_segments_report_only_metadata_and_release_the_port() {
+    for (flags, kind) in [
+        (0xc, Kind::Other(0x362f)),
+        (3, Kind::Data),
+        (0xc, Kind::Session),
+    ] {
+        let (socket, host) = sockets();
+        let original = socket.local_addr().unwrap();
+        let peer = std::thread::spawn(move || {
+            let mut peer = Peer::handshake(host, 30, false);
+            assert_eq!(peer.data(), b"request");
+            peer.write(b"ok");
+            peer.wait_ack(peer.local);
+            send(
+                &peer.socket,
+                &[
+                    Packet {
+                        flags,
+                        kind,
+                        body: b"private".to_vec(),
+                    },
+                    Packet::new(Kind::Finish, vec![]),
+                ],
+            );
+            peer.socket
+        });
+        let mut stream = open(socket, &CancellationToken::default());
+        stream.write_all(b"request").unwrap();
+        let mut bytes = [0; 2];
+        stream.read_exact(&mut bytes).unwrap();
+        let error = stream.finish_http(deadline()).unwrap_err();
+        assert!(matches!(error, RemoteError::HttpUnexpectedSegment {
+            kind: number, flags: actual_flags, body_len: 7,
+        } if number == kind.number() && actual_flags == flags));
+        assert!(!error.to_string().contains("private"));
+        assert!(std::net::UdpSocket::bind(original).is_ok());
+        let _host = peer.join().unwrap();
+    }
 }
 
 #[test]

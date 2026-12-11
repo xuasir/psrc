@@ -60,6 +60,28 @@ Debug / Release 均已开启 `SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD`。在 Apple
 
 命令行构建、重启及进程冒烟使用 `./iosapp/scripts/build-my-mac.sh --verify`，复用 Xcode 默认 DerivedData，再由 Xcode 的 Run Without Building 正式安装和启动以满足 iPad 应用的 AMFI 约束。脚本会把当前环境的 HTTP/HTTPS/ALL_PROXY 与 NO_PROXY 传给应用，OAuth、PSN HTTP 和推送使用相同出口；系统代理可在运行环境中显式设置。`--build-only` 仅构建，`--run-built` 启动已有产物，`PSRC_MY_MAC_DESTINATION` 可指定 Xcode 目标。全流程接口表见 [example 对齐表](../docs/protocol/end-to-end-conformance.md)。
 
+## 诊断与日志
+
+连接失败、黑屏或卡顿后，从「设置 → 诊断与日志 → 导出最近一次串流」分享 JSONL。串流菜单与失败页也能导出本次尝试。重启后可在同一设置页选取历史串流、手动录制或自动保存的问题记录。
+
+PSN 创建会话的 Rust 日志随本次尝试归档。`recover_creation` 表示等待历史会话通知，`defer_creation` 表示保留缺少 UUID 的旧记录并继续连接，`create_session` 对应新的创建请求。中断原因中的 `create_session_timeout`、`create_session_transport` 和 `creation_evidence_pending` 分别表示创建超时、创建传输错误和本次仍需核实的创建缺少归属证据。
+
+PSN 启动后的 `start_accepted` 表示服务已接受请求，`console_joined` 表示已核实所选主机加入，`registration_data` 表示取得有效注册数据。缺少启动推送时，`start_snapshot` 标识一次短快照查询。串流中断和界面分别呈现两项证据均缺失、缺少目标成员、缺少注册数据这三种结果。
+
+诊断中的「显示缓冲等待 / GPU 执行 P95」分别测量取得 drawable 的耗时、Metal 命令缓冲的 GPU 起止时间差。显示健康快照对应 `drawableWaitP95Ms`、`gpuExecutionP95Ms`，缺测为 `null`。逐帧诊断可用同代次的 `frameId` 和提交计数关联 `displaySubmit.drawableWaitMs`、`displayGPUCompleted.gpuExecutionMs`；真机的呈现回调另记在 `displayPresent`。
+
+帧生成默认关闭，可在视频档案保存偏好或在串流画质浮窗即时切换。真机的 FPS 统计原帧实际呈现，Gen FPS 统计激活后的原帧与生成帧总呈现，帧延迟为同窗内有首包时间的原帧至实际上屏的均值。分析脚本在 `streams[].frameGeneration` 中按模式汇总完整的设备显示窗口。模拟器保留 GPU 完成反馈和计数。
+
+发布版默认使用生产档，调试版默认使用开发档。「轻量后台记录」进一步降低采样频率。复现间歇故障时点击「开始诊断录制」，离开页面后继续记录，单次最多 5 分钟或 32 MiB。串流历史和诊断记录各保留最近 3 份，保留期为 7 天。
+
+在仓库根目录执行以下命令可检查分享文件的格式、顺序、隐私字段，以及同一代次的网络、媒体和显示采样。省略文件路径会自动选取最近的日志，来源包括当前目录、`runtime-logs/ios`、Designed for iPad 容器和已启动的模拟器。
+
+```bash
+python3 -B iosapp/scripts/analyze-runtime-trace.py /path/to/PSRC-iOS-Trace.jsonl --strict
+```
+
+排查故障或新增采集点时，使用仓库级日志分析 skill 核对字段、采样和导出规范。[analyze-ios-runtime-trace](../.agents/skills/analyze-ios-runtime-trace/SKILL.md)
+
 ## 目录与模块概览
 
 ### 触屏手柄布局

@@ -242,22 +242,13 @@ impl HistoryEvent {
 pub fn transitions(old: &InputState, new: &InputState) -> Result<Vec<HistoryEvent>> {
     new.validate()?;
     let mut out = Vec::new();
-    for i in 0..16 {
-        if (old.buttons ^ new.buttons) & (1 << i) != 0 {
-            out.push(HistoryEvent::Button {
-                index: i,
-                value: if new.buttons & (1 << i) != 0 { 255 } else { 0 },
-            });
-        }
-    }
-    for i in 0..2 {
-        if old.triggers[i] != new.triggers[i] {
-            out.push(HistoryEvent::Button {
-                index: 16 + i as u8,
-                value: new.triggers[i],
-            });
-        }
-    }
+    let buttons = |mask: u16, value| {
+        (0..16).filter_map(move |index| {
+            (mask & (1 << index) != 0).then_some(HistoryEvent::Button { index, value })
+        })
+    };
+    // 松开点击后再抬指，落指后再按下点击。
+    out.extend(buttons(old.buttons & !new.buttons, 0));
     for i in 0..2 {
         let a = old.touches[i];
         let b = new.touches[i];
@@ -276,6 +267,15 @@ pub fn transitions(old: &InputState, new: &InputState) -> Result<Vec<HistoryEven
             out.push(HistoryEvent::Touch {
                 down: true,
                 touch: t,
+            });
+        }
+    }
+    out.extend(buttons(new.buttons & !old.buttons, 255));
+    for i in 0..2 {
+        if old.triggers[i] != new.triggers[i] {
+            out.push(HistoryEvent::Button {
+                index: 16 + i as u8,
+                value: new.triggers[i],
             });
         }
     }

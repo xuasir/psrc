@@ -23,10 +23,10 @@ impl ControlStream {
             Self::Rudp(s) => s.peer_addr().map_err(io::remote_error),
         }
     }
-    pub fn acknowledge(&mut self, deadline: Instant) -> Result<(), Error> {
+    pub fn accept_header(&mut self, deadline: Instant) -> Result<(), Error> {
         match self {
             Self::Tcp(_) => Ok(()),
-            Self::Rudp(s) => s.acknowledge(deadline).map_err(io::remote_error),
+            Self::Rudp(s) => s.accept_control_header(deadline).map_err(io::remote_error),
         }
     }
     pub fn request_switch(&mut self, deadline: Instant) -> Result<(), Error> {
@@ -54,7 +54,7 @@ impl Read for ControlStream {
     }
 }
 pub(super) struct Factory {
-    socket: Option<UdpSocket>,
+    socket: Option<(UdpSocket, HandshakeSeed)>,
     config: Option<psengine_remote::rudp::Config>,
 }
 impl Factory {
@@ -69,12 +69,20 @@ impl Factory {
                 socket: None,
                 config: None,
             }),
-            TransportConfig::Remote { factory, config } => {
+            TransportConfig::Remote {
+                factory,
+                config,
+                seed,
+            } => {
                 let socket = factory.prepare(launch, deadline, token)?;
                 io::remaining(deadline, token)?;
                 socket.peer_addr().map_err(io::network)?;
+                let seed = match seed {
+                    Some(seed) => seed,
+                    None => HandshakeSeed::random().map_err(io::remote_error)?,
+                };
                 Ok(Self {
-                    socket: Some(socket),
+                    socket: Some((socket, seed)),
                     config: Some(config),
                 })
             }
@@ -82,7 +90,7 @@ impl Factory {
     }
     pub fn endpoint(&self, host: &str, port: u16) -> Result<(String, u16), Error> {
         match &self.socket {
-            Some(socket) => {
+            Some((socket, _)) => {
                 let peer = socket.peer_addr().map_err(io::network)?;
                 Ok((peer.ip().to_string(), peer.port()))
             }
@@ -97,18 +105,14 @@ impl Factory {
         token: &CancellationToken,
     ) -> Result<ControlStream, Error> {
         if let Some(config) = &self.config {
-            let socket = self
+            let (socket, seed) = self
                 .socket
                 .take()
                 .ok_or_else(|| Error::InvalidPhase("远程socket已移交".into()))?;
             let mut connection =
                 Connection::new(socket, config.clone()).map_err(io::remote_error)?;
             connection
-                .handshake(
-                    HandshakeSeed::random().map_err(io::remote_error)?,
-                    deadline,
-                    token,
-                )
+                .handshake(seed, deadline, token)
                 .map_err(io::remote_error)?;
             Ok(ControlStream::Rudp(
                 RudpStream::new(connection, token.clone()).map_err(io::remote_error)?,
@@ -157,7 +161,7 @@ impl Factory {
                 }
             }
             stream.finish_http(deadline).map_err(io::remote_error)?;
-            self.socket = Some(stream.into_socket().map_err(io::remote_error)?);
+            self.socket = Some(stream.into_next_handshake().map_err(io::remote_error)?);
         }
         Ok(header)
     }
@@ -170,7 +174,11 @@ impl Factory {
         token: &CancellationToken,
     ) -> Result<ControlStream, Error> {
         if self.config.is_some() {
-            self.connect(host, port, deadline, token)
+            let mut stream = self.connect(host, port, deadline, token)?;
+            if let ControlStream::Rudp(s) = &mut stream {
+                s.enable_control_frames();
+            }
+            Ok(stream)
         } else {
             Ok(ControlStream::Tcp(io::connect_control(
                 host, port, deadline, token,

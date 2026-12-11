@@ -101,6 +101,7 @@ final class PSNAccountStore {
         if credential != nil { showsAccount = true } else { startAuthorization() }
     }
     func startAuthorization() {
+        PSTrace.record("ios-auth", "authorizationRequested", .lifecycle)
         guard !isStartingAuthorization, browserRequest == nil else { return }
         task?.cancel()
         tokenTask?.cancel()
@@ -197,6 +198,7 @@ final class PSNAccountStore {
         }
     }
     func cancelAuthorization() {
+        PSTrace.record("ios-auth", "authorizationCancelled", .lifecycle)
         task?.cancel()
         tokenTask?.cancel()
         tokenTask = nil
@@ -283,6 +285,7 @@ final class PSNAccountStore {
         }
     }
     func markAuthorizationExpired() {
+        PSTrace.record("ios-auth", "authorizationExpired", .lifecycle)
         credential?.expiresAt = .distantPast
         errorKey = "account.error.authorization"
         try? save()
@@ -297,6 +300,7 @@ final class PSNAccountStore {
         }
     }
     private func fail(_ error: Error) {
+        PSTrace.record("ios-auth", "authorizationFailed", .lifecycle, ["reason": .string(PSTrace.failureCode(error))], importance: .essential)
         phase = .failed
         switch error {
         case PSRCBridgeError.secureStorage: errorKey = "account.error.storage"

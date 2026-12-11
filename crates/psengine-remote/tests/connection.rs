@@ -31,16 +31,16 @@ fn open(
     (client, token)
 }
 #[test]
-fn handshake_retries_original_datagrams_and_data_retransmits_before_cumulative_ack() {
+fn handshake_retries_advance_sequence_and_data_retransmits_before_cumulative_ack() {
     let (client, socket) = sockets();
     let peer = std::thread::spawn(move || {
         let peer = Peer::handshake(socket, 0xfffe, true);
         let (original, packets) = receive(&peer.socket);
         assert_eq!(packets[0].kind, Kind::Session);
-        assert_eq!(packets[1].sequence(), Some(0xffff));
-        send(&peer.socket, &[Packet::ack(0xfffe, 1)]); // 未来ACK保持原包在途。
+        assert_eq!(packets[1].sequence(), Some(1));
+        send(&peer.socket, &[Packet::ack(0xfffe, 3)]); // 未来ACK保持原包在途。
         assert_eq!(receive(&peer.socket).0, original);
-        send(&peer.socket, &[Packet::ack(0xfffe, 0)]);
+        send(&peer.socket, &[Packet::ack(0xfffe, 2)]);
         for (sequence, bytes) in [
             (0, b"c".as_slice()),
             (0xffff, b"b"),
@@ -79,7 +79,7 @@ fn handshake_retries_original_datagrams_and_data_retransmits_before_cumulative_a
         }
     }
     assert_eq!(bytes, b"abc");
-    assert_eq!(client.counters(), (0, Some(1)));
+    assert_eq!(client.counters(), (2, Some(1)));
     assert_eq!(client.pending_packets(), 0);
     assert_eq!(client.stats().retransmitted, 1);
     assert_eq!(client.stats().duplicate, 1);
@@ -261,4 +261,26 @@ fn overlapping_piggy_ack_keeps_payload_and_event_budget_failure_closes() {
         }
         let _peer = peer.join().unwrap();
     }
+}
+
+#[test]
+fn duplicate_sequence_with_same_payload_across_data_kinds_is_accepted() {
+    let (socket, peer_socket) = sockets();
+    let peer = std::thread::spawn(move || {
+        let peer = Peer::handshake(peer_socket, 1, false);
+        let mut data8 = vec![0, 1];
+        data8.extend_from_slice(&peer.remote.to_be_bytes());
+        data8.extend_from_slice(&[0, 0, 0, 0]);
+        data8.extend_from_slice(b"hello");
+        send(&peer.socket, &[Packet::new(Kind::Data8, data8)]);
+        send(&peer.socket, &[Packet::data_packet(1, b"hello").unwrap()]);
+        peer
+    });
+    let (mut client, token) = open(socket, config());
+    let event = client.poll(deadline(), &token).unwrap().unwrap();
+    assert!(matches!(event, Event::Data { bytes, .. } if bytes == b"hello"));
+    let _peer = peer.join().unwrap();
+    let _ = client.poll(Instant::now() + Duration::from_millis(80), &token);
+    assert!(!client.is_closed());
+    assert_eq!(client.stats().duplicate, 1);
 }

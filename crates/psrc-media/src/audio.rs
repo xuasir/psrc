@@ -146,6 +146,7 @@ mod tests {
     fn microphone_is_fixed_cbr_and_decodes_to_ten_milliseconds() {
         let pcm: Vec<_> = (0..480).map(|i| (i as f32 * 0.05).sin() * 0.2).collect();
         let mut encoder = MicrophoneEncoder::new().unwrap();
+        assert_eq!(encoder.encode(&[0.; 480]).unwrap().len(), 40);
         let unit = encoder.encode(&pcm).unwrap();
         let mut decoder = Decoder::new(48000, Channels::Mono).unwrap();
         let mut decoded = [0.; 480];

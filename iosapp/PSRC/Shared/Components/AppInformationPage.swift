@@ -12,6 +12,12 @@ final class PSLocalizationRuntime: Sendable {
         lock.withLock { $0 = code }
     }
 
+    func locale() -> Locale {
+        let overrideCode = lock.withLock { $0 }
+        if let overrideCode { return Locale(identifier: overrideCode) }
+        return .autoupdatingCurrent
+    }
+
     func bundle() -> Bundle {
         let overrideCode = lock.withLock { $0 }
         if let overrideCode,
@@ -29,7 +35,7 @@ func psLocalizedString(_ key: String) -> String {
 
 func psLocalizedFormat(_ key: String, _ arguments: CVarArg...) -> String {
     let format = psLocalizedString(key)
-    return String(format: format, locale: Locale.current, arguments: arguments)
+    return String(format: format, locale: PSLocalizationRuntime.shared.locale(), arguments: arguments)
 }
 
 // MARK: - 滚动页面容器与悬浮底栏留白

@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B18000010000000000000001 /* PSStreamTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18000010000000000000001 /* PSStreamTelemetry.swift */; };
+		B18000010000000000000002 /* PSStreamMetricContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18000010000000000000002 /* PSStreamMetricContent.swift */; };
 		B10000010000000000000001 /* PSRCApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000001 /* PSRCApp.swift */; };
 		B10000010000000000000002 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000002 /* AppTheme.swift */; };
 		B10000010000000000000003 /* AppRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000003 /* AppRootView.swift */; };
@@ -48,6 +50,10 @@
 		B10000010000000000000036 /* PSNativeSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000036 /* PSNativeSession.swift */; };
 		B10000010000000000000037 /* PSNativeStreamRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000037 /* PSNativeStreamRuntime.swift */; };
 		B10000010000000000000038 /* PSMetalViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000038 /* PSMetalViewport.swift */; };
+		B18500010000000000000001 /* PSFrameGeneration.metal in Sources */ = {isa = PBXBuildFile; fileRef = F18500010000000000000001 /* PSFrameGeneration.metal */; };
+		B18500010000000000000002 /* PSOpticalFlowFrameProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18500010000000000000002 /* PSOpticalFlowFrameProcessor.swift */; };
+		B18500010000000000000003 /* PSFramePresentationScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18500010000000000000003 /* PSFramePresentationScheduler.swift */; };
+		B18500010000000000000004 /* PSFrameInterpolator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18500010000000000000004 /* PSFrameInterpolator.swift */; };
 		B10000010000000000000039 /* ../native/apple/PSVideoConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000039 /* ../native/apple/PSVideoConfiguration.swift */; };
 		B10000010000000000000040 /* ../native/apple/PSAudioRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000040 /* ../native/apple/PSAudioRing.swift */; };
 		B10000010000000000000041 /* ../native/apple/PSNativeAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000041 /* ../native/apple/PSNativeAudio.swift */; };
@@ -57,9 +63,20 @@
 		B20000010000000000000003 /* PSNativeMediaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000003 /* PSNativeMediaTests.swift */; };
 		B20000010000000000000004 /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000004 /* Fixtures */; };
 		B20000010000000000000005 /* PSVideoProcessingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000010000000000000005 /* PSVideoProcessingTests.swift */; };
+		B28500010000000000000001 /* PSFrameGenerationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28500010000000000000001 /* PSFrameGenerationTests.swift */; };
+		B28500010000000000000002 /* PSFrameGenerationGPUProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28500010000000000000002 /* PSFrameGenerationGPUProbe.swift */; };
 		D12500000000000000000001 /* PSControllerFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12500000000000000000002 /* PSControllerFeedback.swift */; };
 		B1000001000000000000001B /* VirtualGamepadPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000001B /* VirtualGamepadPainter.swift */; };
 		B1000001000000000000001C /* VirtualGamepadEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000001C /* VirtualGamepadEditor.swift */; };
+		D17700000000000000000201 /* PSStreamTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17700000000000000000101 /* PSStreamTrace.swift */; };
+		D17700000000000000000202 /* PSTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17700000000000000000102 /* PSTrace.swift */; };
+		D17700000000000000000203 /* PSTraceEnvelope.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17700000000000000000103 /* PSTraceEnvelope.swift */; };
+		D17700000000000000000204 /* PSTracePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17700000000000000000104 /* PSTracePolicy.swift */; };
+		D17700000000000000000205 /* PSTraceSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17700000000000000000105 /* PSTraceSessions.swift */; };
+		D17700000000000000000206 /* PSTraceWorker.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17700000000000000000106 /* PSTraceWorker.swift */; };
+		D17700000000000000000207 /* PSTraceWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17700000000000000000107 /* PSTraceWriter.swift */; };
+		D17700000000000000000208 /* PSTraceControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17700000000000000000108 /* PSTraceControls.swift */; };
+		D17700000000000000000209 /* PSTraceRuntimeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17700000000000000000109 /* PSTraceRuntimeTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -73,6 +90,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		F18000010000000000000001 /* PSStreamTelemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSStreamTelemetry.swift; sourceTree = "<group>"; };
+		F18000010000000000000002 /* PSStreamMetricContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSStreamMetricContent.swift; sourceTree = "<group>"; };
 		D12500000000000000000002 /* PSControllerFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSControllerFeedback.swift; sourceTree = "<group>"; };
 		F10000010000000000000001 /* PSRCApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSRCApp.swift; sourceTree = "<group>"; };
 		F10000010000000000000002 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
@@ -118,6 +137,10 @@
 		F10000010000000000000036 /* PSNativeSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSNativeSession.swift; sourceTree = "<group>"; };
 		F10000010000000000000037 /* PSNativeStreamRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSNativeStreamRuntime.swift; sourceTree = "<group>"; };
 		F10000010000000000000038 /* PSMetalViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSMetalViewport.swift; sourceTree = "<group>"; };
+		F18500010000000000000001 /* PSFrameGeneration.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = PSFrameGeneration.metal; sourceTree = "<group>"; };
+		F18500010000000000000002 /* PSOpticalFlowFrameProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSOpticalFlowFrameProcessor.swift; sourceTree = "<group>"; };
+		F18500010000000000000003 /* PSFramePresentationScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSFramePresentationScheduler.swift; sourceTree = "<group>"; };
+		F18500010000000000000004 /* PSFrameInterpolator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSFrameInterpolator.swift; sourceTree = "<group>"; };
 		F10000010000000000000039 /* ../native/apple/PSVideoConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/apple/PSVideoConfiguration.swift; sourceTree = SOURCE_ROOT; };
 		F10000010000000000000040 /* ../native/apple/PSAudioRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/apple/PSAudioRing.swift; sourceTree = SOURCE_ROOT; };
 		F10000010000000000000041 /* ../native/apple/PSNativeAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/apple/PSNativeAudio.swift; sourceTree = SOURCE_ROOT; };
@@ -127,10 +150,21 @@
 		F20000010000000000000003 /* PSNativeMediaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSNativeMediaTests.swift; sourceTree = "<group>"; };
 		F20000010000000000000004 /* Fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fixtures; sourceTree = "<group>"; };
 		F20000010000000000000005 /* PSVideoProcessingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSVideoProcessingTests.swift; sourceTree = "<group>"; };
+		F28500010000000000000001 /* PSFrameGenerationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSFrameGenerationTests.swift; sourceTree = "<group>"; };
+		F28500010000000000000002 /* PSFrameGenerationGPUProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSFrameGenerationGPUProbe.swift; sourceTree = "<group>"; };
 		F80000010000000000000001 /* PSRC.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PSRC.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F90000010000000000000001 /* PSRCTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PSRCTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F1000001000000000000001B /* VirtualGamepadPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualGamepadPainter.swift; sourceTree = "<group>"; };
 		F1000001000000000000001C /* VirtualGamepadEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualGamepadEditor.swift; sourceTree = "<group>"; };
+		D17700000000000000000101 /* PSStreamTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSStreamTrace.swift; sourceTree = "<group>"; };
+		D17700000000000000000102 /* PSTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSTrace.swift; sourceTree = "<group>"; };
+		D17700000000000000000103 /* PSTraceEnvelope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSTraceEnvelope.swift; sourceTree = "<group>"; };
+		D17700000000000000000104 /* PSTracePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSTracePolicy.swift; sourceTree = "<group>"; };
+		D17700000000000000000105 /* PSTraceSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSTraceSessions.swift; sourceTree = "<group>"; };
+		D17700000000000000000106 /* PSTraceWorker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSTraceWorker.swift; sourceTree = "<group>"; };
+		D17700000000000000000107 /* PSTraceWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSTraceWriter.swift; sourceTree = "<group>"; };
+		D17700000000000000000108 /* PSTraceControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSTraceControls.swift; sourceTree = "<group>"; };
+		D17700000000000000000109 /* PSTraceRuntimeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PSTraceRuntimeTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -195,6 +229,7 @@
 		A90000010000000000000003 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				D17700000000000000000001 /* Diagnostics */,
 				A90000010000000000000004 /* Components */,
 				A90000010000000000000005 /* Models */,
 				A90000010000000000000006 /* State */,
@@ -218,6 +253,7 @@
 			isa = PBXGroup;
 			children = (
 				F10000010000000000000005 /* PSRCModels.swift */,
+				F18000010000000000000001 /* PSStreamTelemetry.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -267,6 +303,10 @@
 				F10000010000000000000033 /* ../native/apple/PSMetalRenderer.swift */,
 				F10000010000000000000034 /* ../native/apple/PSVideo.metal */,
 				F10000010000000000000038 /* PSMetalViewport.swift */,
+				F18500010000000000000001 /* PSFrameGeneration.metal */,
+				F18500010000000000000002 /* PSOpticalFlowFrameProcessor.swift */,
+				F18500010000000000000003 /* PSFramePresentationScheduler.swift */,
+				F18500010000000000000004 /* PSFrameInterpolator.swift */,
 				F10000010000000000000037 /* PSNativeStreamRuntime.swift */,
 				F10000010000000000000042 /* ../native/apple/PSStreamLifecycle.swift */,
 				F10000010000000000000036 /* PSNativeSession.swift */,
@@ -317,6 +357,7 @@
 		A9000001000000000000000E /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				D17700000000000000000108 /* PSTraceControls.swift */,
 				F10000010000000000000016 /* SettingsRootView.swift */,
 				F10000010000000000000017 /* SettingsDetailViews.swift */,
 			);
@@ -327,6 +368,7 @@
 			isa = PBXGroup;
 			children = (
 				F10000010000000000000018 /* StreamingSessionView.swift */,
+				F18000010000000000000002 /* PSStreamMetricContent.swift */,
 				F10000010000000000000019 /* StreamingControlsOverlay.swift */,
 				F1000001000000000000001A /* VirtualGamepadOverlay.swift */,
 				F1000001000000000000001C /* VirtualGamepadEditor.swift */,
@@ -351,12 +393,29 @@
 			isa = PBXGroup;
 			children = (
 				F20000010000000000000001 /* UIDesignContractTests.swift */,
+				D17700000000000000000109 /* PSTraceRuntimeTests.swift */,
 				F20000010000000000000002 /* PSRCStoreTests.swift */,
 				F20000010000000000000003 /* PSNativeMediaTests.swift */,
 				F20000010000000000000004 /* Fixtures */,
 				F20000010000000000000005 /* PSVideoProcessingTests.swift */,
+				F28500010000000000000001 /* PSFrameGenerationTests.swift */,
+				F28500010000000000000002 /* PSFrameGenerationGPUProbe.swift */,
 			);
 			path = PSRCTests;
+			sourceTree = "<group>";
+		};
+		D17700000000000000000001 /* Diagnostics */ = {
+			isa = PBXGroup;
+			children = (
+				D17700000000000000000101 /* PSStreamTrace.swift */,
+				D17700000000000000000102 /* PSTrace.swift */,
+				D17700000000000000000103 /* PSTraceEnvelope.swift */,
+				D17700000000000000000104 /* PSTracePolicy.swift */,
+				D17700000000000000000105 /* PSTraceSessions.swift */,
+				D17700000000000000000106 /* PSTraceWorker.swift */,
+				D17700000000000000000107 /* PSTraceWriter.swift */,
+			);
+			path = Diagnostics;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -489,7 +548,17 @@
 				B10000010000000000000002 /* AppTheme.swift in Sources */,
 				B10000010000000000000003 /* AppRootView.swift in Sources */,
 				B10000010000000000000004 /* LaunchExperienceView.swift in Sources */,
+				D17700000000000000000201 /* PSStreamTrace.swift in Sources */,
+				D17700000000000000000202 /* PSTrace.swift in Sources */,
+				D17700000000000000000203 /* PSTraceEnvelope.swift in Sources */,
+				D17700000000000000000204 /* PSTracePolicy.swift in Sources */,
+				D17700000000000000000205 /* PSTraceSessions.swift in Sources */,
+				D17700000000000000000206 /* PSTraceWorker.swift in Sources */,
+				D17700000000000000000207 /* PSTraceWriter.swift in Sources */,
+				D17700000000000000000208 /* PSTraceControls.swift in Sources */,
 				B10000010000000000000005 /* PSRCModels.swift in Sources */,
+				B18000010000000000000001 /* PSStreamTelemetry.swift in Sources */,
+				B18000010000000000000002 /* PSStreamMetricContent.swift in Sources */,
 				B10000010000000000000006 /* PlayStationGlyphs.swift in Sources */,
 				B10000010000000000000007 /* AdaptiveSectionNavigation.swift in Sources */,
 				B10000010000000000000008 /* AppInformationPage.swift in Sources */,
@@ -511,6 +580,10 @@
 				B10000010000000000000033 /* ../native/apple/PSMetalRenderer.swift in Sources */,
 				B10000010000000000000034 /* ../native/apple/PSVideo.metal in Sources */,
 				B10000010000000000000038 /* PSMetalViewport.swift in Sources */,
+				B18500010000000000000001 /* PSFrameGeneration.metal in Sources */,
+				B18500010000000000000002 /* PSOpticalFlowFrameProcessor.swift in Sources */,
+				B18500010000000000000003 /* PSFramePresentationScheduler.swift in Sources */,
+				B18500010000000000000004 /* PSFrameInterpolator.swift in Sources */,
 				B10000010000000000000037 /* PSNativeStreamRuntime.swift in Sources */,
 				B10000010000000000000042 /* ../native/apple/PSStreamLifecycle.swift in Sources */,
 				B10000010000000000000036 /* PSNativeSession.swift in Sources */,
@@ -534,9 +607,12 @@
 			buildActionMask = 2147483647;
 			files = (
 				B20000010000000000000001 /* UIDesignContractTests.swift in Sources */,
+				D17700000000000000000209 /* PSTraceRuntimeTests.swift in Sources */,
 				B20000010000000000000002 /* PSRCStoreTests.swift in Sources */,
 				B20000010000000000000003 /* PSNativeMediaTests.swift in Sources */,
 				B20000010000000000000005 /* PSVideoProcessingTests.swift in Sources */,
+				B28500010000000000000001 /* PSFrameGenerationTests.swift in Sources */,
+				B28500010000000000000002 /* PSFrameGenerationGPUProbe.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

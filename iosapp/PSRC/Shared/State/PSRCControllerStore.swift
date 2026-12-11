@@ -13,7 +13,17 @@ final class PSRCControllerStore {
     var isPollingActive: Bool = false
 
     var preferences: PSControllerPreferences {
-        didSet { persist(); updateSensors(); feedback.stop(); onConfigurationChanged?(); publishVirtualInput() }
+        didSet {
+            guard oldValue != preferences else { return }
+            persist(); updateSensors()
+            if oldValue.rumbleIntensity != preferences.rumbleIntensity
+                || oldValue.enhancedControllerHaptics != preferences.enhancedControllerHaptics
+                || oldValue.adaptiveTriggerFollowConsole != preferences.adaptiveTriggerFollowConsole
+                || oldValue.adaptiveTriggerStrength != preferences.adaptiveTriggerStrength {
+                feedback.stop()
+            }
+            onConfigurationChanged?(); publishVirtualInput()
+        }
     }
 
     @ObservationIgnored private nonisolated(unsafe) var observerTokens: [NSObjectProtocol] = []
@@ -189,8 +199,9 @@ final class PSRCControllerStore {
             feedbackError = psLocalizedString("controller.haptics.error_no_controller")
             return
         }
+        let intensity = Float(preferences.rumbleIntensity.controllerGain) * 0.4
         do {
-            try feedback.test(controller: controller)
+            try feedback.test(controller: controller, intensity: intensity)
             feedbackError = nil
         } catch {
             onDiagnostic?("controller_feedback_test_error=\(String(describing: error))")

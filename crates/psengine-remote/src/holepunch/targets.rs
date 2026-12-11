@@ -120,8 +120,11 @@ impl PreparedCandidates {
                     candidate
                         .address
                         .set_port(1024 + (u16::from_be_bytes(bytes) as u32 % 64512) as u16);
+                    // 随机端口目标只在普通主接口上发送，低 TTL 额外探测 socket 仅面向主机公告公网候选。
                     for (lane, socket) in self.lanes.iter().enumerate() {
-                        if socket.local.is_ipv4() == candidate.address.is_ipv4() {
+                        if socket.probe_ttl.is_none()
+                            && socket.local.is_ipv4() == candidate.address.is_ipv4()
+                        {
                             append(lane, &candidate)?;
                         }
                     }

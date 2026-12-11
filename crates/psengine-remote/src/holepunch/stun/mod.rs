@@ -29,14 +29,29 @@ pub struct StunConfig {
 impl Default for StunConfig {
     fn default() -> Self {
         Self {
-            servers: std::iter::once(StunServer {
-                host: "stun.moonlight-stream.org".into(), port: 3478,
-            }).chain((0..5).flat_map(|index| {
+            servers: [
+                ("stun.moonlight-stream.org", 3478),
+                ("stun.miwifi.com", 3478),
+                ("stun.chat.bilibili.com", 3478),
+                ("stun.qq.com", 3478),
+                ("stun.cloudflare.com", 3478),
+            ]
+            .into_iter()
+            .map(|(host, port)| StunServer {
+                host: host.into(),
+                port,
+            })
+            .chain((0..5).flat_map(|index| {
                 [19302, 19305].map(move |port| StunServer {
-                    host: if index == 0 { "stun.l.google.com".into() } else { format!("stun{index}.l.google.com") },
+                    host: if index == 0 {
+                        "stun.l.google.com".into()
+                    } else {
+                        format!("stun{index}.l.google.com")
+                    },
                     port,
                 })
-            })).collect(),
+            }))
+            .collect(),
             attempts: 3,
             retry_interval: Duration::from_millis(500),
             server_timeout: Duration::from_secs(5),

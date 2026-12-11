@@ -12,16 +12,33 @@ fn four_reference_session_messages_and_registration_data_match() {
         let payload = format!("ver=1.0, type=text, body={body}");
         let message = SessionMessage::parse(&payload).unwrap();
         let encoded = message.payload().unwrap();
-        assert_eq!(
-            serde_json::from_str::<Value>(encoded.split_once("body=").unwrap().1).unwrap(),
-            serde_json::from_str::<Value>(body).unwrap()
-        );
+        assert_eq!(encoded.as_str(), payload);
         let decoded = SessionMessage::parse(&encoded).unwrap();
         assert_eq!(decoded, message);
     }
     let data = decode_registration_data(vectors["customData1"].as_str().unwrap()).unwrap();
     let hex: String = data.iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(hex, vectors["customDecoded"]);
+}
+
+#[test]
+fn port_exchange_accepts_optional_peer_and_unpadded_identity_fields() {
+    let mut offer: Value =
+        serde_json::from_str(vectors()["cases"][0]["body"].as_str().unwrap()).unwrap();
+    let connection = offer["connRequest"].as_object_mut().unwrap();
+    connection.remove("localPeerAddr");
+    connection.insert("skey".into(), json!("AAECAwQFBgcICQoLDA0ODw"));
+    connection.insert("localHashedId".into(), json!("AAECAwQFBgcICQoLDA0ODxAREhM"));
+    let wire = |v: &Value| format!("ver=1.0, type=text, body={v}");
+    let parsed = SessionMessage::parse(&wire(&offer))
+        .unwrap()
+        .connection
+        .unwrap();
+    assert_eq!(*parsed.key, std::array::from_fn(|i| i as u8));
+    assert_eq!(*parsed.hashed_id, std::array::from_fn(|i| i as u8));
+    assert!(parsed.peer.is_none());
+    offer["connRequest"]["localPeerAddr"] = json!({"platform":"PROSPERO"});
+    assert!(SessionMessage::parse(&wire(&offer)).is_err());
 }
 #[test]
 fn peculiar_peer_field_is_repaired_without_modifying_escaped_strings() {

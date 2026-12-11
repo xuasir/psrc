@@ -23,7 +23,7 @@ struct PSVirtualGamepadOverlay: View {
     }
 }
 
-/// 参考 xbxrc：竖屏使用下半区，横屏左右分区；触摸空白透传给画面菜单。
+/// 参考 xbxrc：竖屏使用下半区，横屏左右分区，空白保留给游戏画面。
 enum PSVirtualGamepadGeometry {
     enum Kind: Equatable {
         case button(PSDualSenseButton), dpad, stick(left: Bool), touchpad, touchpadPoint
@@ -51,7 +51,6 @@ enum PSVirtualGamepadGeometry {
         // 融合布局的摇杆触区随视口划分。
         var inputRegion: CGRect?
         var id: String { kind.id }
-        var isAimRegion: Bool { inputRegion != nil && kind == .stick(left: false) }
         var label: String {
             guard inputRegion != nil, case .stick(let left) = kind else { return kind.label }
             return psLocalizedString(left ? "controller.layout.fusion.move" : "controller.layout.fusion.aim")
@@ -186,8 +185,6 @@ enum PSVirtualGamepadGeometry {
             control(.button(.r1), x: bumperX, y: bumperY),
             control(.button(.r2), x: right, y: triggerY),
             control(.dpad, x: safe.minX + diameter, y: safe.maxY - diameter, width: 2 * diameter, height: 2 * diameter),
-            control(.button(.l3), x: left + 2 * column, y: bottomY),
-            control(.button(.r3), x: faceX - column, y: bottomY),
             control(.button(.triangle), x: faceX, y: triggerY),
             control(.button(.square), x: faceX - column, y: faceY),
             control(.button(.circle), x: right, y: faceY),
@@ -287,8 +284,7 @@ final class PSVirtualGamepadSurfaceView: UIView {
         var location: CGPoint
         var moved = false
         var swipeOrigin: CGPoint?
-        var sampledAt: TimeInterval?
-        var aim = CGPoint.zero
+        var stickPressActive = false
     }
     private var pointers: [ObjectIdentifier: Pointer] = [:]
     private var nextTouchID: UInt8 = 0
@@ -296,8 +292,7 @@ final class PSVirtualGamepadSurfaceView: UIView {
     private var clickTask: Task<Void, Never>?
     private var clickActive = false
     private var touchpadPointTapAt: TimeInterval?
-    private var aimStopTask: Task<Void, Never>?
-    private var aimDeadline = ContinuousClock.now
+    private var previousStickTaps: [Bool: (position: CGPoint, endedAt: TimeInterval)] = [:]
     private var accessibleButton: PSDualSenseButton?
     private var accessibleTask: Task<Void, Never>?
     private let feedback = UIImpactFeedbackGenerator(style: .light)
@@ -330,7 +325,7 @@ final class PSVirtualGamepadSurfaceView: UIView {
     }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
-            movePointer(ObjectIdentifier(touch), to: touch.location(in: self), timestamp: touch.timestamp)
+            movePointer(ObjectIdentifier(touch), to: touch.location(in: self))
         }
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -359,11 +354,19 @@ final class PSVirtualGamepadSurfaceView: UIView {
         guard pointers.values.filter({ $0.control == index }).count < limit else { return }
         repeat { nextTouchID = (nextTouchID &+ 1) & 127 }
         while pointers.values.contains(where: { $0.id == nextTouchID })
-        pointers[key] = Pointer(control: index, id: nextTouchID, beganAt: timestamp, origin: point, location: point)
+        var pointer = Pointer(control: index, id: nextTouchID, beganAt: timestamp, origin: point, location: point)
+        if control.inputRegion != nil, case .stick(let left) = control.kind {
+            if let tap = previousStickTaps[left], (0...0.3).contains(timestamp - tap.endedAt),
+               hypot(point.x - tap.position.x, point.y - tap.position.y) <= 44 {
+                pointer.stickPressActive = true
+            }
+            previousStickTaps[left] = nil
+        }
+        pointers[key] = pointer
         if hapticsEnabled, control.inputRegion == nil, control.kind != .touchpadPoint { feedback.impactOccurred() }
         publish()
     }
-    func movePointer(_ key: ObjectIdentifier, to point: CGPoint, timestamp: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    func movePointer(_ key: ObjectIdentifier, to point: CGPoint) {
         if editing {
             guard editPointer == key, let id = selectedControlID else { return }
             let safe = PSVirtualGamepadGeometry.safeBounds(size: bounds.size, insets: controlInsets)
@@ -374,16 +377,9 @@ final class PSVirtualGamepadSurfaceView: UIView {
         }
         guard var pointer = pointers[key] else { return }
         let control = controls[pointer.control]
-        if control.isAimRegion {
-            // 限制采样间隔，停顿后重新滑动也能立即产生可控的右轴输出。
-            let elapsed = min(0.025, max(1.0 / 240, timestamp - (pointer.sampledAt ?? pointer.beganAt)))
-            pointer.aim = PSVirtualGamepadGeometry.stick(from: pointer.location, to: point, radius: elapsed * 1_100)
-            pointer.sampledAt = timestamp
-            if pointer.aim == .zero { cancelAimStop() }
-            else { scheduleAimStop(for: key) }
-        }
         pointer.location = point
-        if !pointer.moved, hypot(point.x - pointer.origin.x, point.y - pointer.origin.y) > 8 {
+        let tapTolerance: CGFloat = control.inputRegion == nil ? 8 : 12
+        if !pointer.moved, hypot(point.x - pointer.origin.x, point.y - pointer.origin.y) > tapTolerance {
             pointer.moved = true
             if control.kind == .touchpadPoint {
                 // 拖动确认时在虚拟触控板中央落指，后续移动保留同一触点。
@@ -398,7 +394,12 @@ final class PSVirtualGamepadSurfaceView: UIView {
         if editing { if editPointer == key { editPointer = nil; onEditingChanged?(false) }; return }
         guard let pointer = pointers.removeValue(forKey: key) else { return }
         let control = controls[pointer.control]
-        if control.isAimRegion { cancelAimStop() }
+        if control.inputRegion != nil, case .stick(let left) = control.kind {
+            // 第一次轻点记录位置，第二次落指维持 L3/R3，松指或取消即释放。
+            if !cancelled, !pointer.moved, !pointer.stickPressActive, (0...0.25).contains(timestamp - pointer.beganAt) {
+                previousStickTaps[left] = (pointer.origin, timestamp)
+            } else { previousStickTaps[left] = nil }
+        }
         let isTap = !cancelled && !pointer.moved && timestamp - pointer.beganAt < Self.touchpadTapWindow
         switch control.kind {
         case .touchpad where tapToClick && isTap:
@@ -420,33 +421,11 @@ final class PSVirtualGamepadSurfaceView: UIView {
     func cancelAll() {
         pointers.removeAll(); clickTask?.cancel(); clickTask = nil; clickActive = false
         touchpadPointTapAt = nil
+        previousStickTaps.removeAll()
         accessibleTask?.cancel(); accessibleTask = nil; accessibleButton = nil
-        cancelAimStop()
         publish()
     }
 
-    private func cancelAimStop() {
-        aimStopTask?.cancel()
-        aimStopTask = nil
-    }
-
-    private func scheduleAimStop(for key: ObjectIdentifier) {
-        aimDeadline = .now + .milliseconds(32)
-        guard aimStopTask == nil else { return }
-        // 连续移动只续期，由同一个任务在停手时将右轴归零。
-        aimStopTask = Task { @MainActor [weak self] in
-            while let deadline = self?.aimDeadline {
-                do { try await Task.sleep(until: deadline, clock: .continuous) }
-                catch { return }
-                guard let self, !Task.isCancelled else { return }
-                if self.aimDeadline != deadline { continue }
-                self.aimStopTask = nil
-                self.pointers[key]?.aim = .zero
-                self.publish()
-                return
-            }
-        }
-    }
     private func pulseTouchpadClick() {
         clickTask?.cancel(); clickActive = true
         clickTask = Task { @MainActor [weak self] in
@@ -467,13 +446,13 @@ final class PSVirtualGamepadSurfaceView: UIView {
                 }
             case .dpad: next.pressedButtons.formUnion(PSVirtualGamepadGeometry.directions(location: pointer.location, frame: control.frame))
             case .stick(let left):
+                if pointer.stickPressActive { next.pressedButtons.insert(left ? .l3 : .r3) }
                 let value: CGPoint
-                if control.inputRegion == nil {
-                    value = PSVirtualGamepadGeometry.stick(location: pointer.location, frame: control.frame)
-                } else if left {
+                if control.inputRegion != nil {
+                    // 两个融合摇杆都以落指点为原点，手指保持偏移时持续推杆。
                     value = PSVirtualGamepadGeometry.stick(from: pointer.origin, to: pointer.location, radius: 42)
                 } else {
-                    value = pointer.aim
+                    value = PSVirtualGamepadGeometry.stick(location: pointer.location, frame: control.frame)
                 }
                 if left { next.leftStickX = value.x; next.leftStickY = value.y }
                 else { next.rightStickX = value.x; next.rightStickY = value.y }
@@ -508,6 +487,12 @@ final class PSVirtualGamepadSurfaceView: UIView {
             }
             context.strokePath()
         }
+        // 区域中心的按压提示在按键下层，跟手圆绘制在最上层。
+        for control in controls where !control.hidden {
+            guard let region = control.inputRegion, !region.isEmpty, case .stick(let left) = control.kind else { continue }
+            PSVirtualGamepadPainter.drawFusionStickCenter(in: region, pressed: snapshot.pressedButtons.contains(left ? .l3 : .r3),
+                                                          opacity: controlOpacity, context: context)
+        }
         for control in controls where control.inputRegion == nil {
             PSVirtualGamepadPainter.draw(control, snapshot: snapshot, opacity: controlOpacity, outlined: style == .fusion, context: context)
             if editing && control.id == selectedControlID {
@@ -516,11 +501,8 @@ final class PSVirtualGamepadSurfaceView: UIView {
                 outline.lineWidth = 1.5; outline.setLineDash([5, 3], count: 2, phase: 0); outline.stroke()
             }
         }
-        for pointer in pointers.values {
-            let control = controls[pointer.control]
-            if control.inputRegion != nil, case .stick(let left) = control.kind {
-                PSVirtualGamepadPainter.drawFusionContact(at: pointer.location, left: left, opacity: controlOpacity, context: context)
-            }
+        for pointer in pointers.values where controls[pointer.control].inputRegion != nil {
+            PSVirtualGamepadPainter.drawFusionContact(at: pointer.location, opacity: controlOpacity, context: context)
         }
     }
     private func rebuildAccessibility() {
@@ -539,17 +521,8 @@ final class PSVirtualGamepadSurfaceView: UIView {
             }
             switch control.kind {
             case .button(let button):
-                element.accessibilityLabel = button.symbolLabel; element.accessibilityTraits = .button
-                element.activate = { [weak self] in
-                    guard let self else { return false }
-                    self.accessibleTask?.cancel(); self.accessibleButton = button; self.publish()
-                    self.accessibleTask = Task { @MainActor [weak self] in
-                        try? await Task.sleep(for: .milliseconds(120))
-                        guard !Task.isCancelled, let self else { return }
-                        self.accessibleButton = nil; self.publish(); self.accessibleTask = nil
-                    }
-                    return true
-                }
+                element.accessibilityLabel = button.symbolLabel
+                configureAccessibilityPress(button, on: element)
             case .touchpad: element.accessibilityLabel = psLocalizedString("stream.touchpad.label")
             case .touchpadPoint:
                 element.accessibilityLabel = control.label
@@ -566,9 +539,28 @@ final class PSVirtualGamepadSurfaceView: UIView {
                 element.accessibilityLabel = control.label
                 if control.inputRegion != nil {
                     element.accessibilityHint = psLocalizedString(left ? "controller.layout.fusion.move_hint" : "controller.layout.fusion.aim_hint")
+                    configureAccessibilityPress(left ? .l3 : .r3, on: element)
                 }
             }
             return element
+        }
+    }
+
+    private func configureAccessibilityPress(_ button: PSDualSenseButton, on element: PSVirtualControlAccessibilityElement) {
+        element.accessibilityTraits = .button
+        element.activate = { [weak self] in
+            guard let self else { return false }
+            self.accessibleTask?.cancel()
+            self.accessibleButton = button
+            self.publish()
+            self.accessibleTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled, let self else { return }
+                self.accessibleButton = nil
+                self.publish()
+                self.accessibleTask = nil
+            }
+            return true
         }
     }
 }

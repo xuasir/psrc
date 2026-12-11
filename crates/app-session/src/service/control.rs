@@ -289,6 +289,12 @@ impl<A: SessionAdapter + SessionAdapterExt> SessionService<A> {
                 event,
                 ..
             } => {
+                if matches!(event, psengine_ctrl::ControlEvent::RemoteDataPortRequested) {
+                    if let Err(error) = self.request_remote_data_port() {
+                        self.remote_failed(error.to_string());
+                    }
+                    return;
+                }
                 if self.remote.is_some()
                     && matches!(event, psengine_ctrl::ControlEvent::StreamSwitchAcknowledged)
                 {

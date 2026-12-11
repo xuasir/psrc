@@ -163,6 +163,7 @@ pub enum ControlEvent {
     MicrophoneConnected,
     MicrophoneMuted(bool),
     DisplayProhibited(bool),
+    RemoteDataPortRequested,
     StreamSwitchAcknowledged,
     HomeSubmitted,
     StandbySubmitted,

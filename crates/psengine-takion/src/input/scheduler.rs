@@ -9,11 +9,27 @@ pub struct ScheduledFeedback {
     pub sequence: u16,
     pub payload: Vec<u8>,
 }
+
+const HISTORY_TAIL_MS: [u64; 4] = [20, 50, 100, 200];
+
+struct HistoryTail {
+    packet: ScheduledFeedback,
+    sent_at: Instant,
+    repeat: usize,
+}
+impl HistoryTail {
+    fn due(&self, now: Instant) -> bool {
+        HISTORY_TAIL_MS.get(self.repeat).is_some_and(|ms| {
+            now.saturating_duration_since(self.sent_at) >= Duration::from_millis(*ms)
+        })
+    }
+}
 pub struct InputScheduler {
     version: TakionVersion,
     current: InputState,
-    history: VecDeque<HistoryEvent>,
+    history: VecDeque<Vec<u8>>,
     pending: VecDeque<Vec<u8>>,
+    tail: Option<HistoryTail>,
     state_seq: u16,
     history_seq: u16,
     last: Option<Instant>,
@@ -30,6 +46,7 @@ impl InputScheduler {
             current: InputState::default(),
             history: VecDeque::new(),
             pending: VecDeque::new(),
+            tail: None,
             state_seq: 0,
             history_seq: 0,
             last: None,
@@ -39,20 +56,18 @@ impl InputScheduler {
     }
     pub fn update(&mut self, state: InputState) -> Result<()> {
         let events = transitions(&self.current, &state)?;
-        let chunks = events.len().div_ceil(12);
-        if self.pending.len() + chunks > self.limit {
+        if self.pending.len() + events.len() > self.limit {
             return Err(TakionError::Backpressure);
         }
-        for chunk in events.chunks(12) {
-            for e in chunk {
-                self.history.push_front(e.clone());
-            }
+        for event in events {
+            self.history.push_front(event.encode()?);
             let mut payload = Vec::new();
-            for e in &self.history {
-                payload.extend(e.encode()?);
+            for encoded in &self.history {
+                payload.extend_from_slice(encoded);
             }
             self.pending.push_back(payload);
-            self.history.truncate(4);
+            // 线上快照含本次事件和最多八个旧事件，最新在前。
+            self.history.truncate(8);
         }
         self.current = state;
         Ok(())
@@ -64,6 +79,9 @@ impl InputScheduler {
                 sequence: self.history_seq,
                 payload: payload.clone(),
             }));
+        }
+        if let Some(tail) = self.tail.as_ref().filter(|tail| tail.due(now)) {
+            return Ok(Some(tail.packet.clone()));
         }
         let payload = self.current.encode(self.version)?;
         let due = self
@@ -90,13 +108,84 @@ impl InputScheduler {
             self.state_seq = self.state_seq.wrapping_add(1);
             self.last_state = Some(sent.payload.clone());
             self.last = Some(now);
-        } else {
-            if sent.sequence != self.history_seq || self.pending.front() != Some(&sent.payload) {
-                return Err(TakionError::InvalidPhase("历史快照已变更"));
-            }
+        } else if self
+            .pending
+            .front()
+            .is_some_and(|payload| sent.sequence == self.history_seq && payload == &sent.payload)
+        {
             self.pending.pop_front();
             self.history_seq = self.history_seq.wrapping_add(1);
+            self.tail = Some(HistoryTail {
+                packet: sent.clone(),
+                sent_at: now,
+                repeat: 0,
+            });
+        } else if let Some(tail) = self
+            .tail
+            .as_mut()
+            .filter(|t| t.packet == *sent && t.due(now))
+        {
+            tail.repeat += 1;
+            if tail.repeat == HISTORY_TAIL_MS.len() {
+                self.tail = None;
+            }
+        } else {
+            return Err(TakionError::InvalidPhase("历史快照已变更"));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn queued_history_wraps_by_event_and_replaces_the_tail() {
+        let mut s = InputScheduler::new(TakionVersion::Ps4, 4).unwrap();
+        s.history_seq = u16::MAX;
+        let now = Instant::now();
+        s.update(InputState {
+            buttons: 3,
+            ..Default::default()
+        })
+        .unwrap();
+        for sequence in [u16::MAX, 0] {
+            let packet = s.next(now).unwrap().unwrap();
+            assert_eq!(packet.sequence, sequence);
+            s.commit(&packet, now).unwrap();
+        }
+        assert_eq!(
+            s.next(now + Duration::from_millis(20))
+                .unwrap()
+                .unwrap()
+                .sequence,
+            0
+        );
+    }
+
+    #[test]
+    fn tail_commit_succeeds_even_after_new_event_enqueued() {
+        let mut s = InputScheduler::new(TakionVersion::Ps5, 4).unwrap();
+        let now = Instant::now();
+        s.update(InputState {
+            buttons: 1,
+            ..Default::default()
+        })
+        .unwrap();
+        let first = s.next(now).unwrap().unwrap();
+        s.commit(&first, now).unwrap();
+        let later = now + Duration::from_millis(20);
+        let tail = s.next(later).unwrap().unwrap();
+        assert_eq!(tail.sequence, first.sequence);
+        // 模拟发送尾包期间有新输入入队，提交尾包仍应成功且保留新输入。
+        s.update(InputState {
+            buttons: 3,
+            ..Default::default()
+        })
+        .unwrap();
+        s.commit(&tail, later).unwrap();
+        let next = s.next(later).unwrap().unwrap();
+        assert_eq!(next.sequence, first.sequence.wrapping_add(1));
     }
 }

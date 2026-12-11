@@ -28,10 +28,14 @@ impl Connection {
     }
     pub(super) fn receive(
         &mut self,
-        packet: Packet,
+        mut packet: Packet,
         deadline: Instant,
         token: &CancellationToken,
     ) -> Result<()> {
+        if self.control_stream.is_some() && packet.prepare_control_segment().is_err() {
+            self.stats.rejected += 1;
+            return Ok(());
+        }
         if packet.flags != 12 {
             return self.enqueue(Event::Unknown(packet));
         }
@@ -41,14 +45,12 @@ impl Connection {
             }
             Kind::SwitchAck => {
                 let boundary = packet.acknowledgment().unwrap();
-                if self.switch.is_some_and(|(n, _)| n == boundary) && self.ack(boundary)? {
+                if self.ack(boundary)? && self.switch.is_some_and(|(n, _)| n == boundary) {
                     self.switch = None;
                     self.enqueue(Event::SwitchAcknowledged {
                         remote_next: packet.sequence().unwrap(),
                         local_next: boundary,
                     })?;
-                } else {
-                    self.stats.rejected += 1;
                 }
             }
             kind if kind.data_offset().is_some() => {
@@ -91,20 +93,26 @@ impl Connection {
             return Ok(());
         }
         let now = Instant::now();
-        if self.switch.is_some_and(|(_, end)| now >= end) {
-            return Err(RemoteError::Timeout("切换确认"));
+        // 持续 ctrl 的 0x0034 由控制层独立计时；原始 RUDP 调用保留投递等待期限。
+        if self.control_stream.is_none() && self.switch.is_some_and(|(_, end)| now >= end) {
+            return Err(RemoteError::Timeout("切换投递确认"));
         }
         if self.receiver.stalled(now, &self.config) {
             return Err(RemoteError::Timeout("接收缺口"));
         }
         let mut buffer = [0; 65536];
+        let parse = if self.control_stream.is_some() {
+            wire::parse_segments
+        } else {
+            wire::parse
+        };
         for _ in 0..self.config.receive_packets.min(64) {
             self.active(token)?;
             if Instant::now() >= deadline {
                 break;
             }
             match self.socket()?.recv(&mut buffer) {
-                Ok(n) => match wire::parse(&buffer[..n]) {
+                Ok(n) => match parse(&buffer[..n]) {
                     Ok(packets) => {
                         for packet in packets {
                             self.receive(packet, deadline, token)?;

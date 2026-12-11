@@ -159,6 +159,29 @@ impl Host {
             )
             .unwrap();
     }
+    pub fn send_video_unit(
+        &mut self,
+        index: u16,
+        frame: u16,
+        unit: u16,
+        total: u16,
+        fec: u16,
+        payload: &[u8],
+    ) {
+        let pos = self.security.reserve(payload.len() + 16).unwrap();
+        let mut packet = vec![0; 21];
+        packet[0] = 2;
+        packet[1..3].copy_from_slice(&index.to_be_bytes());
+        packet[3..5].copy_from_slice(&frame.to_be_bytes());
+        let units = (u32::from(unit) << 21) | (u32::from(total - 1) << 10) | u32::from(fec);
+        packet[5..9].copy_from_slice(&units.to_be_bytes());
+        packet[9] = 1;
+        packet[14..18].copy_from_slice(&(pos as u32).to_be_bytes());
+        packet.extend_from_slice(payload);
+        let end = packet.len();
+        self.security.seal(&mut packet, pos, Some(21..end)).unwrap();
+        self.socket.send_to(&packet, self.peer).unwrap();
+    }
     pub fn send_av(
         &mut self,
         video: bool,

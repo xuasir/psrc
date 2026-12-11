@@ -4,9 +4,11 @@ import VideoToolbox
 struct PSNativeSessionHandle: Decodable, Sendable {
     let session: UInt64
     let generation: UInt64
+    var traceAttempt: String?
 
     func command(_ action: String, fields: [String: String] = [:]) async throws {
         var request = fields; request["session"] = String(session)
+        request["traceAttempt"] = traceAttempt
         let _: Bool = try await PSRCNativeCall.invoke(action, fields: request)
     }
     func close(putToSleep: Bool) async throws {
@@ -14,9 +16,9 @@ struct PSNativeSessionHandle: Decodable, Sendable {
     }
 }
 
-struct PSNativeSessionStatus: Decodable, Sendable {
-    struct Snapshot: Decodable, Sendable {
-        struct Recovery: Decodable, Sendable {
+struct PSNativeSessionStatus: Decodable, Equatable, Sendable {
+    struct Snapshot: Decodable, Equatable, Sendable {
+        struct Recovery: Decodable, Equatable, Sendable {
             let interrupted: Bool
             let resumeAttempt: Int
             let resumeAttemptLimit: Int
@@ -39,7 +41,28 @@ struct PSNativeSessionStatus: Decodable, Sendable {
     let recoveredUnits: UInt64
     let lostFrames: UInt64
     let queueDropped: UInt64
+    var idrRequests: UInt64?
+    var assemblyFailures: UInt64?
+    var referenceFailures: UInt64?
+    var bitstreamFailures: UInt64?
+    var clockNs: UInt64?
     let protocolDropped: UInt64
+    var probeStatus: String?
+    var probeSamples: Int?
+    var videoBytes: UInt64?
+    var videoFrames: UInt64?
+
+    func hasSameControlState(as previous: Self?) -> Bool {
+        guard let previous else { return false }
+        return snapshot == previous.snapshot && loginPinRequested == previous.loginPinRequested &&
+            paused == previous.paused && displayProhibited == previous.displayProhibited && route == previous.route
+    }
+
+    var measuredRTT: Double? {
+        guard probeStatus == "measured" || probeStatus == "partial",
+              let probeSamples, probeSamples > 0, let rttMs, rttMs.isFinite, rttMs >= 0 else { return nil }
+        return rttMs
+    }
 }
 
 /// 生产配置使用已有配对产物，远程授权由账号 Store 提供。
@@ -89,7 +112,9 @@ struct PSNativeSessionConfiguration: Encodable, Sendable {
 extension PSRCNativeRustBridge {
     func prepareNativeSession(host: PSConsoleHost, video: PSVideoTargetConfig, audio: PSAudioNetworkSettings, remote: PSRemotePairingAuthorization?) async throws -> PSNativeSessionHandle {
         let config = try nativeSessionConfiguration(host: host, video: video, audio: audio, remote: remote)
-        return try await PSRCNativeCall.invoke("sessionOpen", fields: ["config": String(decoding: try JSONEncoder().encode(config), as: UTF8.self)])
+        var handle: PSNativeSessionHandle = try await PSRCNativeCall.invoke("sessionOpen", fields: ["config": String(decoding: try JSONEncoder().encode(config), as: UTF8.self)])
+        handle.traceAttempt = PSTrace.attemptID
+        return handle
     }
 
     func nativeSessionConfiguration(host: PSConsoleHost, video: PSVideoTargetConfig, audio: PSAudioNetworkSettings, remote: PSRemotePairingAuthorization?) throws -> PSNativeSessionConfiguration {

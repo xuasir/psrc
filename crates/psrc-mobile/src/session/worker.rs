@@ -4,6 +4,7 @@ use app_core::SessionPhase;
 use psengine_ctrl::{ControlCommand, ControlEvent};
 use psengine_stream::Codec;
 use psengine_takion::protocol::Message;
+use psengine_takion::senkusha::ProbeStatus;
 use psrc_media::stream::{MediaMode, MediaPacketizer};
 use serde_json::{json, Value};
 use std::{
@@ -68,11 +69,14 @@ pub(super) fn run(
             ))
             .map_err(|e| e.to_string())?;
         domain
-            .configure_remote(app_session::remote::RemoteConnector::new(
-                runtime.handle().clone(),
-                client,
-                app_session::remote::RemoteNetworkConfig::default(),
-            )?)
+            .configure_remote(
+                app_session::remote::RemoteConnector::new(
+                    runtime.handle().clone(),
+                    client,
+                    crate::remote::network_config(),
+                )?
+                .with_log_context(crate::logging::Scope::current().remote()),
+            )
             .map_err(|e| e.to_string())?;
     }
     let result = drive(&config, session, commands, &mut domain);
@@ -205,6 +209,9 @@ fn drive(
                     super::input::reset(session);
                     begin_generation = true;
                     retry_at = None;
+                    if !domain.snapshot().recovery.interrupted {
+                        retry_attempts = 0;
+                    }
                     // 先切换输出代次，再发送实时准备事件，保证唤醒阶段随重试交付。
                     generation = advance(session);
                     if paused {
@@ -432,10 +439,22 @@ fn drive(
             window_bytes = packets.counters.video_bytes;
             bitrate_window = now;
         }
+        let probe = domain.media_probe_result();
+        let probe_status = probe.map(|p| match p.status {
+            ProbeStatus::Measured => "measured",
+            ProbeStatus::Partial { .. } => "partial",
+            ProbeStatus::Fallback { .. } => "fallback",
+        });
+        // 协议的回退 RTT 只用于建链，展示与日志只接收有回包的测量值。
+        let measured_rtt =
+            probe.filter(|p| p.samples > 0 && !matches!(p.status, ProbeStatus::Fallback { .. }));
         let status = json!({"session":session.id,"snapshot":domain.snapshot(),"loginPinRequested":domain.pending_console_login_pin(),"paused":paused,
             "displayProhibited":domain.control_context().is_some_and(|c|c.display_prohibited),"route":if config.remote.is_some(){"psn"}else{"direct"},
-            "rttMs":domain.media_probe_result().map(|p|p.rtt.as_secs_f64()*1000.),"rttSource":"senkusha","bitrateKbps":bitrate_kbps,
+            "rttMs":measured_rtt.map(|p|p.rtt.as_secs_f64()*1000.),"rttSource":"senkusha","probeStatus":probe_status,"probeSamples":probe.map(|p|p.samples),
+            "bitrateKbps":bitrate_kbps,"videoBytes":packets.counters.video_bytes,"videoFrames":packets.counters.video_frames,
             "receivedPackets":packets.counters.received,"lostPackets":packets.counters.lost,"recoveredUnits":packets.counters.recovered,"lostFrames":packets.counters.lost_frames,
+            "idrRequests":packets.counters.idr_requests,"assemblyFailures":packets.counters.assembly_failures,
+            "referenceFailures":packets.counters.reference_failures,"bitstreamFailures":packets.counters.bitstream_failures,
             "queueDropped":session.packets.dropped(),"protocolDropped":domain.media_dropped_packets(),"clockNs":now_ns()});
         let phase_changed = status["snapshot"]["phase"] != last_status["snapshot"]["phase"]
             || status["loginPinRequested"] != last_status["loginPinRequested"]

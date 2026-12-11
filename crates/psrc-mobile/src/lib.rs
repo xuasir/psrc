@@ -279,7 +279,8 @@ pub unsafe extern "C" fn psrc_mobile_call(input: *const c_char) -> *mut c_char {
             .lock()
             .unwrap()
             .insert(id.clone(), operation.clone());
-        let result = invoke(&value, &operation);
+        let result = logging::Scope::new(&id, value["traceAttempt"].as_str())
+            .enter(|| invoke(&value, &operation));
         operations().lock().unwrap().remove(&id);
         if operation.token.is_cancelled() {
             // 创建结果尚未交给平台时，取消负责同步回收注册表中的会话。

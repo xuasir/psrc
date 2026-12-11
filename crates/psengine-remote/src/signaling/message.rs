@@ -1,7 +1,11 @@
 //! 类型化会话消息与已知空字段兼容，规格见 docs/protocol/psn-signaling.md。
 use crate::{RemoteError, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use serde_json::{json, Value};
+use serde::{
+    ser::{SerializeMap, SerializeStruct},
+    Serialize, Serializer,
+};
+use serde_json::Value;
 use std::net::{IpAddr, SocketAddr};
 use zeroize::Zeroizing;
 pub const MAX_MESSAGE: usize = 65536;
@@ -43,6 +47,17 @@ pub struct Candidate {
     pub address: SocketAddr,
     pub mapped: SocketAddr,
 }
+impl Serialize for Candidate {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let mut fields = serializer.serialize_struct("Candidate", 5)?;
+        fields.serialize_field("type", self.kind.text())?;
+        fields.serialize_field("addr", &self.address.ip())?;
+        fields.serialize_field("mappedAddr", &self.mapped.ip())?;
+        fields.serialize_field("port", &self.address.port())?;
+        fields.serialize_field("mappedPort", &self.mapped.port())?;
+        fields.end()
+    }
+}
 #[derive(Clone, PartialEq, Eq)]
 pub struct ConnectionDescription {
     pub sid: u16,
@@ -63,10 +78,26 @@ impl std::fmt::Debug for ConnectionDescription {
             .finish()
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PeerIdentity {
+    #[serde(serialize_with = "decimal_account")]
     pub account_id: u64,
     pub platform: String,
+}
+fn decimal_account<S: Serializer>(id: &u64, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    serializer.collect_str(id)
+}
+
+// 参考报文用 {} 表示空连接和空身份；内嵌字符串的字段顺序由结构定义。
+fn object_or_empty<T: Serialize, S: Serializer>(
+    value: &Option<T>,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    match value {
+        Some(value) => value.serialize(serializer),
+        None => serializer.serialize_map(Some(0))?.end(),
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -104,11 +135,28 @@ impl SessionMessage {
         }
     }
     pub fn payload(&self) -> Result<Zeroizing<String>> {
-        let connection = match &self.connection {
-            Some(c) => c.json()?,
-            None => json!({}),
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Body<'a> {
+            action: &'a str,
+            req_id: u16,
+            error: u16,
+            #[serde(serialize_with = "object_or_empty")]
+            conn_request: Option<WireConnection<'a>>,
+        }
+        let body = Body {
+            action: self.action.text(),
+            req_id: self.request_id,
+            error: self.error,
+            conn_request: self
+                .connection
+                .as_ref()
+                .map(ConnectionDescription::wire)
+                .transpose()?,
         };
-        let body=Zeroizing::new(json!({"action":self.action.text(),"reqId":self.request_id,"error":self.error,"connRequest":connection}).to_string());
+        let body = Zeroizing::new(
+            serde_json::to_string(&body).map_err(|_| RemoteError::Invalid("会话消息JSON"))?,
+        );
         let payload = Zeroizing::new(format!("ver=1.0, type=text, body={}", &*body));
         if payload.len() > MAX_MESSAGE {
             return Err(RemoteError::Invalid("会话消息超限"));
@@ -151,6 +199,26 @@ impl SessionMessage {
         })
     }
 }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WireConnection<'a> {
+    sid: u16,
+    peer_sid: u16,
+    skey: String,
+    nat_type: u8,
+    candidate: &'a [Candidate],
+    default_route_mac_addr: String,
+    #[serde(serialize_with = "object_or_empty")]
+    local_peer_addr: Option<&'a PeerIdentity>,
+    local_hashed_id: String,
+}
+impl Drop for WireConnection<'_> {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.skey.zeroize();
+        self.local_hashed_id.zeroize();
+    }
+}
 impl ConnectionDescription {
     pub fn validate(&self) -> Result<()> {
         if self.candidates.is_empty() || self.candidates.len() > MAX_CANDIDATES {
@@ -166,15 +234,30 @@ impl ConnectionDescription {
         }
         Ok(())
     }
-    fn json(&self) -> Result<Value> {
+    fn wire(&self) -> Result<WireConnection<'_>> {
         self.validate()?;
-        Ok(
-            json!({"sid":self.sid,"peerSid":self.peer_sid,"skey":STANDARD.encode(&*self.key),"natType":self.nat_type,
-            "candidate":self.candidates.iter().map(|c|json!({"type":c.kind.text(),"addr":c.address.ip().to_string(),"mappedAddr":c.mapped.ip().to_string(),"port":c.address.port(),"mappedPort":c.mapped.port()})).collect::<Vec<_>>(),
-            "defaultRouteMacAddr":self.route_mac.map(|v|v.iter().map(|b|format!("{b:02x}")).collect::<Vec<_>>().join(":")).unwrap_or_default(),
-            "localPeerAddr":self.peer.as_ref().map(|p|json!({"accountId":p.account_id.to_string(),"platform":p.platform})).unwrap_or(json!({})),
-            "localHashedId":if self.hashed_id.iter().all(|b|*b==0){String::new()}else{STANDARD.encode(&*self.hashed_id)} }),
-        )
+        Ok(WireConnection {
+            sid: self.sid,
+            peer_sid: self.peer_sid,
+            skey: STANDARD.encode(*self.key),
+            nat_type: self.nat_type,
+            candidate: &self.candidates,
+            default_route_mac_addr: self
+                .route_mac
+                .map(|v| {
+                    v.iter()
+                        .map(|b| format!("{b:02x}"))
+                        .collect::<Vec<_>>()
+                        .join(":")
+                })
+                .unwrap_or_default(),
+            local_peer_addr: self.peer.as_ref(),
+            local_hashed_id: if self.hashed_id.iter().all(|b| *b == 0) {
+                String::new()
+            } else {
+                STANDARD.encode(*self.hashed_id)
+            },
+        })
     }
     fn parse(v: &Value) -> Result<Self> {
         let candidates = v["candidate"]
@@ -213,16 +296,14 @@ impl ConnectionDescription {
                     .map_err(|_| RemoteError::Invalid("路由MAC"))?,
             )
         };
-        let peer = v["localPeerAddr"]
-            .as_object()
-            .ok_or(RemoteError::Invalid("localPeerAddr对象"))?;
-        let peer = if peer.is_empty() {
-            None
-        } else {
-            Some(PeerIdentity {
-                account_id: account(&v["localPeerAddr"]["accountId"])?,
-                platform: string(&v["localPeerAddr"], "platform")?.into(),
-            })
+        let peer = match v.get("localPeerAddr") {
+            None | Some(Value::Null) => None,
+            Some(Value::Object(fields)) if fields.is_empty() => None,
+            Some(peer @ Value::Object(_)) => Some(PeerIdentity {
+                account_id: account(&peer["accountId"])?,
+                platform: string(peer, "platform")?.into(),
+            }),
+            Some(_) => return Err(RemoteError::Invalid("localPeerAddr对象")),
         };
         let c = Self {
             sid: number(v, "sid")?,
@@ -269,7 +350,7 @@ pub(super) fn base64_fixed<const N: usize>(s: &str, allow_empty: bool) -> Result
         return Ok([0; N]);
     }
     let bytes = Zeroizing::new(
-        STANDARD
+        super::NOTIFICATION_BASE64
             .decode(s)
             .map_err(|_| RemoteError::Invalid("信令Base64"))?,
     );

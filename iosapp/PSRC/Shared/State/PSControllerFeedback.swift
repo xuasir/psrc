@@ -82,8 +82,9 @@ final class PSControllerFeedback {
         if let gamepad = controller?.extendedGamepad as? GCDualSenseGamepad {gamepad.leftTrigger.setModeOff(); gamepad.rightTrigger.setModeOff()}
         controller = nil
     }
-    func test(controller: GCController) throws {
-        stop(); bind(controller); try rumble(left: 0.3, right: 0.3, duration: 0.2)
+    func test(controller: GCController, intensity: Float = 0.3) throws {
+        stop(); guard intensity > 0 else { return }
+        bind(controller); try rumble(left: intensity, right: intensity, duration: 0.2)
     }
     private func bind(_ selected: GCController) {
         if controller !== selected {stop(); controller = selected}

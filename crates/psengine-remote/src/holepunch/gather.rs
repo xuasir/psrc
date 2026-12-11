@@ -55,7 +55,12 @@ impl PreparedCandidates {
         let config = &effective;
         let mut addresses = Vec::new();
         let route_end = deadline.min(Instant::now() + Duration::from_secs(4));
+        // 与参考实现一致默认优先走 IPv4；仅在无 IPv4 出口（如纯 IPv6/NAT64）时回退探测 IPv6，
+        // 避免双栈移动网络多耗 10 秒 IPv6 STUN 超时并向 PSN/PS5 发送不兼容的 IPv6 候选。
         for ipv4 in [true, false] {
+            if !ipv4 && !addresses.is_empty() {
+                break;
+            }
             let family_end = route_end.min(Instant::now() + Duration::from_secs(2));
             for server in &config.stun.servers {
                 check(deadline, token)?;
@@ -360,14 +365,8 @@ fn append_candidate(candidates: &mut Vec<Candidate>, kind: CandidateKind, addres
         candidates.push(Candidate {
             kind,
             address,
-            mapped: SocketAddr::new(
-                if address.is_ipv4() {
-                    IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED)
-                } else {
-                    IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED)
-                },
-                0,
-            ),
+            // 与参考实现及黄金向量一致，未映射地址固定使用 0.0.0.0:0，避免向 PS5 发送 "::"。
+            mapped: SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0),
         });
     }
 }

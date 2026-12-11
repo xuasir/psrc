@@ -413,7 +413,7 @@ struct AddHostView: View {
                     }
                     if !eligible.isEmpty {
                         let options = [PSAssociateOption(id: "", label: psLocalizedString("host.associate.new"))]
-                            + eligible.map { PSAssociateOption(id: $0.id, label: $0.nickname) }
+                            + eligible.map { PSAssociateOption(id: $0.id, label: PSRCHostStore.maskedName($0.nickname, model: $0.model, enabled: streamerMode)) }
                         let binding = Binding<PSAssociateOption>(
                             get: { options.first { $0.id == existingID } ?? options[0] },
                             set: { existingID = $0.id }

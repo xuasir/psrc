@@ -308,12 +308,9 @@ struct LocalPreviewPSRCBridge: PSRCRustBridge {
             bitrateMbps: video.bitrateMbps,
             rttMs: host.discoverySource == .psnRemote ? 28.5 : 7.6,
             packetLossPercent: 0.08,
-            droppedFrames: 0,
-            lostFrames: 0,
-            decodeQueueDepth: 1,
-            pendingFrameAgeMs: 2.9,
             codecLabel: video.codec.rawValue,
-            resolutionLabel: video.resolution.rawValue
+            resolutionLabel: video.resolution.rawValue,
+            isPreview: true
         )
     }
 

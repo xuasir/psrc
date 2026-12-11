@@ -20,6 +20,7 @@ pub struct RudpStream {
     event_bytes: usize,
     read_timeout: Duration,
     write_timeout: Duration,
+    ack_progress: bool,
 }
 impl RudpStream {
     pub fn new(connection: Connection, token: CancellationToken) -> Result<Self> {
@@ -36,6 +37,7 @@ impl RudpStream {
             event_bytes: 0,
             read_timeout: Duration::from_millis(25),
             write_timeout: Duration::from_secs(2),
+            ack_progress: false,
         })
     }
     pub fn set_timeouts(&mut self, read: Duration, write: Duration) {
@@ -44,6 +46,21 @@ impl RudpStream {
     }
     pub fn stats(&self) -> super::Stats {
         self.connection.stats()
+    }
+    pub fn enable_control_frames(&mut self) {
+        if self.first_write {
+            self.connection.control_stream = Some(super::connection::ControlStreamPhase::Handshake);
+        }
+    }
+    pub fn accept_control_header(&mut self, deadline: Instant) -> Result<()> {
+        self.connection.accept_control_header()?;
+        self.acknowledge(deadline)
+    }
+    pub fn take_ack_progress(&mut self) -> bool {
+        std::mem::take(&mut self.ack_progress)
+    }
+    pub fn confirm_switch_delivery(&mut self) -> Result<()> {
+        self.connection.confirm_switch_delivery()
     }
     pub fn peer_addr(&self) -> Result<SocketAddr> {
         self.connection.peer_addr()
@@ -69,7 +86,7 @@ impl RudpStream {
                 self.bytes.extend(&bytes);
                 bytes.zeroize();
             }
-            Event::Acknowledged(_) => {}
+            Event::Acknowledged(_) => self.ack_progress = true,
             Event::Finished { mut bytes } => {
                 bytes.zeroize();
             }
@@ -136,13 +153,34 @@ impl RudpStream {
         }
         result
     }
-    fn finish_http_inner(&mut self, deadline: Instant) -> Result<()> {
+    fn check_http_boundary(&mut self) -> Result<()> {
         if self.bytes.len() != self.offset {
             return Err(RemoteError::Invalid("HTTP结束仍有未消费字节"));
         }
-        if !self.events.is_empty() {
-            return Err(RemoteError::Phase("HTTP结束仍有未消费事件"));
+        while let Some(event) = self.take_event() {
+            let Event::Unknown(mut packet) = event else {
+                return Err(RemoteError::Phase("HTTP结束仍有未消费事件"));
+            };
+            let companion = packet.is_http_companion();
+            let kind = packet.kind.number();
+            let flags = packet.flags;
+            let body_len = packet.body.len();
+            packet.body.zeroize();
+            if !companion {
+                return Err(RemoteError::HttpUnexpectedSegment {
+                    kind,
+                    flags,
+                    body_len,
+                });
+            }
+            log::debug!(
+                "PSN HTTP收尾消费伴随段 type=0x{kind:04x} flags=0x{flags:x} len={body_len}"
+            );
         }
+        Ok(())
+    }
+    fn finish_http_inner(&mut self, deadline: Instant) -> Result<()> {
+        self.check_http_boundary()?;
         self.connection
             .complete_http_response(deadline, &self.token)?;
         // example 有限重发 ACK，遗漏 FINISH 时继续完整响应后的原端口交接。
@@ -164,18 +202,9 @@ impl RudpStream {
             }
         }
         while let Some(event) = self.connection.take_event() {
-            if let Err(error) = self.collect(event) {
-                self.close();
-                return Err(error);
-            }
+            self.collect(event)?;
         }
-        if self.bytes.len() != self.offset {
-            self.connection.close();
-            return Err(RemoteError::Invalid("HTTP结束仍有未消费字节"));
-        }
-        if !self.events.is_empty() {
-            return Err(RemoteError::Phase("HTTP结束仍有未消费事件"));
-        }
+        self.check_http_boundary()?;
         let missing_finish = !self.connection.is_finished();
         self.connection.finish_http_locally(deadline, &self.token)?;
         if missing_finish {
@@ -188,6 +217,14 @@ impl RudpStream {
             return Err(RemoteError::Phase("字节消费后可移交socket"));
         }
         self.connection.into_socket()
+    }
+    /// 同一控制端口的下一次 INIT 沿用包头和发送边界，接收边界由新 COOKIE 建立。
+    pub fn into_next_handshake(self) -> Result<(UdpSocket, super::HandshakeSeed)> {
+        let seed = super::HandshakeSeed {
+            sequence: self.connection.counters().0,
+            header: self.connection.header,
+        };
+        Ok((self.into_socket()?, seed))
     }
     pub fn write_until(&mut self, input: &[u8], deadline: Instant) -> Result<usize> {
         let result = self.write_inner(input, deadline);

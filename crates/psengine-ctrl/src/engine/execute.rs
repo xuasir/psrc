@@ -21,6 +21,23 @@ impl ControlSessionEngine for StatefulControlSessionEngine {
             .ok_or(ControlProtocolError::Unavailable)?
             .request_remote_switch()
     }
+    fn remote_data_port_ready(&mut self) -> Result<(), ControlProtocolError> {
+        self.real
+            .as_mut()
+            .ok_or(ControlProtocolError::Unavailable)?
+            .remote_data_port_ready()
+    }
+    fn install_registered_socket(
+        &mut self,
+        socket: std::net::UdpSocket,
+        config: psengine_remote::rudp::Config,
+        seed: psengine_remote::rudp::HandshakeSeed,
+    ) -> Result<(), ControlProtocolError> {
+        self.real
+            .as_mut()
+            .ok_or(ControlProtocolError::Unavailable)?
+            .install_registered_socket(socket, config, seed)
+    }
     fn restore_lan_transport(&mut self) {
         if let Some(real) = self.real.as_mut() {
             real.restore_lan_transport();

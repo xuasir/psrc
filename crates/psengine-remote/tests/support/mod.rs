@@ -37,6 +37,8 @@ pub fn send(socket: &UdpSocket, packets: &[Packet]) {
 }
 pub struct Peer {
     pub socket: UdpSocket,
+    pub init_sequence: u16,
+    pub header_id: u32,
     pub local: u16,
     pub remote: u16,
     queue: VecDeque<Packet>,
@@ -44,35 +46,43 @@ pub struct Peer {
 }
 impl Peer {
     pub fn handshake(socket: UdpSocket, next: u16, retry: bool) -> Self {
-        let (init, packets) = loop {
+        let (_, packets) = loop {
             let received = receive(&socket);
             if received.1[0].kind == Kind::Init {
                 break received;
             }
         };
         assert_eq!(packets[0].kind, Kind::Init);
+        let init = &packets[0];
+        let init_sequence = init.sequence().unwrap();
+        let header_id = u32::from_be_bytes(init.body[8..12].try_into().unwrap());
         if retry {
-            assert_eq!(receive(&socket).0, init);
+            let packet = &receive(&socket).1[0];
+            assert_eq!(packet.sequence(), Some(init_sequence.wrapping_add(1)));
+            assert_eq!(packet.kind, Kind::Init);
+            assert_eq!(packet.body[2..], init.body[2..]);
         }
         let mut body = vec![0; 8];
         body.extend([1, 2, 3, 4, 5, 6, 7, 8]);
         send(&socket, &[Packet::new(Kind::InitResponse, body)]);
-        let (cookie, packets) = loop {
+        let (_, packets) = loop {
             let received = receive(&socket);
             if received.1[0].kind == Kind::Cookie {
                 break received;
             }
         };
         assert_eq!(packets[0].kind, Kind::Cookie);
-        assert_eq!(
-            &packets[0].body[2..14],
-            &wire::parse(&init).unwrap()[0].body[2..14]
-        );
+        assert_eq!(&packets[0].body[2..14], &init.body[2..14]);
         assert_eq!(&packets[0].body[14..], &[1, 2, 3, 4, 5, 6, 7, 8]);
+        let mut sequence = packets[0].sequence().unwrap();
         if retry {
-            assert_eq!(receive(&socket).0, cookie);
+            let packet = &receive(&socket).1[0];
+            sequence = sequence.wrapping_add(1);
+            assert_eq!(packet.kind, Kind::Cookie);
+            assert_eq!(packet.sequence(), Some(sequence));
+            assert_eq!(packet.body[2..], packets[0].body[2..]);
         }
-        let remote = packets[0].sequence().unwrap().wrapping_add(1);
+        let remote = sequence.wrapping_add(1);
         send(
             &socket,
             &[Packet::new(
@@ -82,6 +92,8 @@ impl Peer {
         );
         Self {
             socket,
+            header_id,
+            init_sequence,
             local: next,
             remote,
             queue: VecDeque::new(),
@@ -97,13 +109,17 @@ impl Peer {
         }
     }
     pub fn data(&mut self) -> Vec<u8> {
+        let data = self.data_without_ack();
+        send(&self.socket, &[Packet::ack(self.local, self.remote)]);
+        data
+    }
+    pub fn data_without_ack(&mut self) -> Vec<u8> {
         loop {
             let p = self.packet();
             if let Some(bytes) = p.data() {
                 let sequence = p.sequence().unwrap();
                 if sequence == self.remote {
                     self.remote = self.remote.wrapping_add(1);
-                    send(&self.socket, &[Packet::ack(self.local, self.remote)]);
                     return bytes.to_vec();
                 }
                 send(&self.socket, &[Packet::ack(self.local, self.remote)]);

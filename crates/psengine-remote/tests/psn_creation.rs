@@ -3,7 +3,73 @@ use app_core::{CancellationToken, HostPlatform};
 use psengine_remote::{signaling::*, RemoteError};
 use psn_support::*;
 use serde_json::json;
-use std::time::Duration;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+#[tokio::test]
+async fn slow_create_keeps_the_original_post_and_trace_scope() {
+    const ATTEMPT: &str = "12345678-1234-4234-8234-123456789abc";
+    struct ScopedCredentials(Arc<Credentials>);
+    impl PsnCredentialProvider for ScopedCredentials {
+        fn credentials<'a>(
+            &'a self,
+            refresh: bool,
+            until: Instant,
+            token: &'a CancellationToken,
+        ) -> CredentialsFuture<'a> {
+            assert!(REMOTE_LOG_CONTEXT
+                .try_with(|scope| scope
+                    .as_ref()
+                    .is_some_and(|scope| scope.attempt_id.as_deref() == Some(ATTEMPT)
+                        && scope.operation_id == "session-open"))
+                .unwrap_or(false));
+            self.0.credentials(refresh, until, token)
+        }
+    }
+    let server = Mock::new(Mode::DelayedCreate, false).await;
+    server.delay_create(5300);
+    let client = Arc::new(
+        PsnClient::new(
+            ACCOUNT,
+            Arc::new(ScopedCredentials(server.provider.clone())),
+            Endpoints::local(server.base_url()).unwrap(),
+        )
+        .unwrap(),
+    );
+    let context = RemoteLogContext {
+        operation_id: "session-open".into(),
+        attempt_id: Some(ATTEMPT.into()),
+    };
+    REMOTE_LOG_CONTEXT
+        .scope(Some(context), async {
+            let mut session = PsnSession::open(
+                client.clone(),
+                HostPlatform::Ps5,
+                Some([0x11; 32]),
+                SignalConfig::default(),
+                Instant::now() + Duration::from_secs(12),
+                &CancellationToken::default(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(session.id(), ID);
+            session.close().await.unwrap();
+        })
+        .await;
+    assert_eq!(
+        server
+            .captured()
+            .iter()
+            .filter(|r| r.method == "POST")
+            .count(),
+        1
+    );
+    assert_eq!(server.deleted(), 1);
+    assert!(client.pending_creations().is_empty());
+    server.stop().await;
+}
 fn budget() -> SignalConfig {
     SignalConfig {
         creation_timeout: Duration::from_millis(200),
@@ -82,6 +148,18 @@ async fn cancelled_or_dropped_create_waits_for_committed_id_and_deletes_owned_me
     }
 }
 #[tokio::test]
+async fn refused_connection_before_post_leaves_no_creation_to_recover() {
+    let server = Mock::new(Mode::RefusedCreateConnection, false).await;
+    assert!(matches!(
+        open(&server, &CancellationToken::default()).await,
+        Err(RemoteError::PsnTransport("create_session"))
+    ));
+    assert!(server.client.pending_creations().is_empty());
+    assert!(server.captured().iter().all(|r| r.method == "GET"));
+    server.stop().await;
+}
+
+#[tokio::test]
 async fn lost_response_uses_snapshot_context_and_excludes_foreign_session_from_delete() {
     let server = Mock::new(Mode::LostCreate, false).await;
     let foreign = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -93,7 +171,7 @@ async fn lost_response_uses_snapshot_context_and_excludes_foreign_session_from_d
     server.emit(notice);
     assert!(matches!(
         open(&server, &CancellationToken::default()).await,
-        Err(RemoteError::PsnTransport(_))
+        Err(RemoteError::PsnTransport("create_session"))
     ));
     let captured = server.captured();
     let queries = captured

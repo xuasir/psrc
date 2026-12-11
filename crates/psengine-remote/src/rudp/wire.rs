@@ -113,6 +113,43 @@ impl Packet {
         }
         Ok(())
     }
+    /// 持续 ctrl 按高字节识别承载类型，每段独立验证。
+    pub(super) fn prepare_control_segment(&mut self) -> Result<()> {
+        if self.flags != 12 {
+            return self.validate();
+        }
+        let subtype = self.kind.number().to_be_bytes()[0];
+        let len = self.body.len();
+        if subtype == 0x24 {
+            if len < 4 {
+                return Err(Error::Invalid("RUDP ACK边界截断"));
+            }
+            if self.kind != Kind::SwitchAck {
+                self.kind = Kind::Ack;
+            }
+            return Ok(());
+        }
+        if !matches!(self.kind, Kind::Other(_) | Kind::Session) {
+            return self.validate();
+        }
+        self.kind = match subtype {
+            0x02 => Kind::Data,
+            0x12 => Kind::Data8,
+            0x26 => Kind::Data6,
+            0x36 => Kind::Data2,
+            0xc0 => Kind::Finish,
+            // 扩展承载的前四字节后可以带一条完整控制帧；扩展前缀不提供 ACK。
+            _ if len >= 12
+                && self.body[10..12] == [0, 0]
+                && u32::from_be_bytes(self.body[4..8].try_into().unwrap()) as usize == len - 12 =>
+            {
+                self.body.drain(2..4);
+                Kind::Data
+            }
+            _ => self.kind,
+        };
+        self.validate()
+    }
     pub fn sequence(&self) -> Option<u16> {
         self.body
             .get(..2)
@@ -132,6 +169,17 @@ impl Packet {
     }
     pub fn data(&self) -> Option<&[u8]> {
         self.kind.data_offset().and_then(|o| self.body.get(o..))
+    }
+    pub(super) fn is_http_companion(&self) -> bool {
+        if self.flags != 0xc {
+            return false;
+        }
+        match self.kind {
+            Kind::Session => self.body.len() == 4,
+            // HTTP 按类型高字节的低四位选择承载段，未知的数据族仍须报错。
+            Kind::Other(number) => !matches!(number.to_be_bytes()[0] & 0x0f, 2 | 6),
+            _ => false,
+        }
     }
     pub fn init(kind: Kind, sequence: u16, header: u32, cookie: &[u8]) -> Result<Self> {
         if !matches!(kind, Kind::Init | Kind::Cookie) {
@@ -196,6 +244,13 @@ pub fn encode(packets: &[Packet]) -> Result<Vec<u8>> {
     Ok(b)
 }
 pub fn parse(bytes: &[u8]) -> Result<Vec<Packet>> {
+    let packets = parse_segments(bytes)?;
+    for packet in &packets {
+        packet.validate()?;
+    }
+    Ok(packets)
+}
+pub(super) fn parse_segments(bytes: &[u8]) -> Result<Vec<Packet>> {
     if bytes.is_empty() || bytes.len() > MAX_DATAGRAM {
         return Err(Error::Invalid("RUDP UDP长度"));
     }
@@ -224,7 +279,6 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Packet>> {
             kind: Kind::from_number(u16::from_be_bytes(h[6..8].try_into().unwrap())),
             body,
         };
-        p.validate()?;
         out.push(p);
         offset += size;
     }

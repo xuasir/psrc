@@ -7,44 +7,38 @@ pub struct MicrophonePacket {
 }
 #[derive(Default)]
 pub struct MicrophoneSender {
-    history: Vec<[u8; 40]>,
+    history: Option<[[u8; 40]; 2]>,
     index: u16,
 }
 impl MicrophoneSender {
-    pub fn prepare(&mut self, unit: [u8; 40]) -> Option<MicrophonePacket> {
+    pub fn prepare(&self, unit: [u8; 40]) -> Option<MicrophonePacket> {
         self.prepare_encoded(&unit)
     }
     /// 参考编码入口跳过短静音及其他尺寸，保持历史与序号。
-    pub fn prepare_encoded(&mut self, unit: &[u8]) -> Option<MicrophonePacket> {
+    pub fn prepare_encoded(&self, unit: &[u8]) -> Option<MicrophonePacket> {
         let unit: [u8; 40] = unit.try_into().ok()?;
-        if self.history.len() < 2 {
-            self.history.push(unit);
-            return None;
-        }
+        let [older, previous] = self.history.unwrap_or([unit; 2]);
         let mut payload = [0; 120];
         payload[..40].copy_from_slice(&unit);
-        payload[40..80].copy_from_slice(&self.history[0]);
-        payload[80..].copy_from_slice(&self.history[1]);
+        payload[40..80].copy_from_slice(&older);
+        payload[80..].copy_from_slice(&previous);
         Some(MicrophonePacket {
             index: self.index,
             payload,
         })
     }
     pub fn commit(&mut self, p: &MicrophonePacket) -> Result<()> {
-        if p.index != self.index
-            || self.history.len() != 2
-            || p.payload[40..80] != self.history[0]
-            || p.payload[80..] != self.history[1]
-        {
+        let current: [u8; 40] = p.payload[..40].try_into().unwrap();
+        let [older, previous] = self.history.unwrap_or([current; 2]);
+        if p.index != self.index || p.payload[40..80] != older || p.payload[80..] != previous {
             return Err(TakionError::InvalidPhase("麦克风快照"));
         }
-        self.history[0] = self.history[1];
-        self.history[1] = p.payload[..40].try_into().unwrap();
+        self.history = Some([previous, current]);
         self.index = self.index.wrapping_add(1);
         Ok(())
     }
     pub fn reset(&mut self) {
-        self.history.clear();
+        self.history = None;
         self.index = 0;
     }
 }

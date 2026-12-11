@@ -83,7 +83,7 @@ fn domain_with_sink(
         sink,
     )
     .with_media_engine(Box::new(LanMediaEngine::with_config(MediaNetworkConfig {
-        start_timeout: Duration::from_secs(4),
+        start_timeout: Duration::from_secs(7),
         probe: ProbeConfig {
             min_mtu: 576,
             max_mtu: 576,
@@ -161,6 +161,9 @@ async fn full_remote(profile: app_core::RemotePlayProtocolProfile) {
         let (switch_tx, switch_rx) = mpsc::channel();
         let (ack_tx, ack_rx) = mpsc::channel();
         let (stop_control, stopped_control) = mpsc::channel();
+        let (data_punched, wait_for_data) = mpsc::channel();
+        let late_identity =
+            generation == 1 && profile == app_core::RemotePlayProtocolProfile::Ps5V1;
         let control_sources = sources.clone();
         let control_server = server.clone();
         let control_thread = std::thread::spawn(move || {
@@ -168,29 +171,48 @@ async fn full_remote(profile: app_core::RemotePlayProtocolProfile) {
             control_sources.lock().unwrap().push(source);
             // 恢复代同时遗漏注册与 nonce 的 FINISH，完整主线继续使用原控制端口。
             let finish = generation == 0;
-            let socket =
+            let (socket, registered) =
                 remote_host::register_profile_with_finish(socket, &control_server, profile, finish);
-            let mut peer =
-                remote_host::ControlPeer::start_profile_with_finish(socket, nonce, profile, finish);
+            let mut peer = remote_host::ControlPeer::start_profile_with_finish(
+                socket,
+                nonce,
+                profile,
+                finish,
+                Some(registered),
+                late_identity.then_some(wait_for_data),
+            );
             assert_eq!(peer.udp.socket.peer_addr().unwrap(), source);
             peer.wait_switch();
+            peer.acknowledge_switch_delivery();
             switch_tx.send(()).unwrap();
             ack_rx.recv_timeout(Duration::from_secs(3)).unwrap();
-            peer.acknowledge_switch();
+            peer.confirm_switch();
             stopped_control
                 .recv_timeout(Duration::from_secs(3))
                 .unwrap();
         });
         let data_sources = sources.clone();
+        let frame = 7 + generation as u16;
+        let (_, picture) = remote_host::h264_sample();
         let (media_tx, media_rx) = mpsc::channel();
         let (stop_media, stopped_media) = mpsc::channel();
         let data_thread = std::thread::spawn(move || {
+            if late_identity {
+                data.set_read_timeout(Some(Duration::from_secs(16)))
+                    .unwrap();
+                data.peek_from(&mut [0; 1]).unwrap();
+            }
             let (socket, source) = remote_host::punch(data, data_identity, false);
+            if late_identity {
+                data_punched.send(()).unwrap();
+            }
             data_sources.lock().unwrap().push(source);
             let socket = remote_host::probe(socket);
-            let host = remote_host::media_ready_profile(socket, nonce, profile);
+            let mut host = remote_host::media_ready_profile(socket, nonce, profile);
             assert_eq!(host.peer, source);
             media_tx.send(()).unwrap();
+            remote_host::send_picture(&mut host, frame, picture);
+            remote_host::exchange_after_picture(&mut host, profile);
             stopped_media.recv_timeout(Duration::from_secs(3)).unwrap();
         });
         if generation == 0 {
@@ -207,7 +229,7 @@ async fn full_remote(profile: app_core::RemotePlayProtocolProfile) {
         } else {
             service.resume().unwrap();
         }
-        let deadline = Instant::now() + Duration::from_secs(8);
+        let deadline = Instant::now() + Duration::from_secs(if late_identity { 19 } else { 8 });
         let mut pin_sent = false;
         let mut switch_waiting = false;
         loop {
@@ -233,19 +255,73 @@ async fn full_remote(profile: app_core::RemotePlayProtocolProfile) {
         }
         assert_eq!(service.snapshot().phase, SessionPhase::Authenticating);
         assert_eq!(
+            service.control_context().unwrap().identity.unwrap().source,
+            psengine_ctrl::SessionIdentitySource::Host
+        );
+        assert_eq!(
             service.snapshot().recovery.resume_attempt,
             generation as u32
         );
         assert!(service.media_stream_info().is_none());
         assert!(media_rx.try_recv().is_err());
-        // 保持门控窗口，验证探测完成后持续等待真实ACK。
-        tokio::time::sleep(Duration::from_millis(60)).await;
+        // 继续驱动领域层，传输 ACK 单独到达期间，媒体握手必须保持关闭。
+        let hold_until = Instant::now() + Duration::from_millis(60);
+        while Instant::now() < hold_until {
+            service.poll_control_signal().unwrap();
+            service.poll_media_signal().unwrap();
+            assert!(
+                !service
+                    .control_context()
+                    .unwrap()
+                    .stream_switch_acknowledged
+            );
+            assert_eq!(service.snapshot().phase, SessionPhase::Authenticating);
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
         assert!(media_rx.try_recv().is_err());
         ack_tx.send(()).unwrap();
+        let mut received_picture = false;
+        let mut sent_input = false;
+        let mut received_audio = false;
+        let mut received_rumble = false;
         loop {
             service.poll_control_signal().unwrap();
             service.poll_media_signal().unwrap();
-            if service.snapshot().phase == SessionPhase::Streaming {
+            for event in service.drain_media_packets(32) {
+                match event {
+                    MediaEvent::Encoded(StreamEvent::Video(video)) => {
+                        assert_eq!(video.frame, frame);
+                        assert!(video.independent);
+                        assert_eq!(video.data, picture);
+                        received_picture = true;
+                    }
+                    MediaEvent::Encoded(StreamEvent::Audio(audio)) => {
+                        assert_eq!(audio.data, [8, 9, 10]);
+                        received_audio = true;
+                    }
+                    MediaEvent::Device(psengine_takion::device::DeviceFeedback::Rumble {
+                        left: 80,
+                        right: 160,
+                        ..
+                    }) => received_rumble = true,
+                    _ => {}
+                }
+            }
+            if received_picture
+                && !sent_input
+                && service.snapshot().phase == SessionPhase::Streaming
+            {
+                service
+                    .update_input(psengine_takion::input::InputState {
+                        buttons: 1,
+                        ..Default::default()
+                    })
+                    .unwrap();
+                service.update_input(Default::default()).unwrap();
+                service.send_encoded_microphone([0x5a; 40]).unwrap();
+                sent_input = true;
+            }
+            if sent_input && received_audio && received_rumble {
                 break;
             }
             assert_ne!(
@@ -254,7 +330,11 @@ async fn full_remote(profile: app_core::RemotePlayProtocolProfile) {
                 "{:?}",
                 service.snapshot()
             );
-            assert!(Instant::now() < deadline, "{:?}", service.snapshot());
+            assert!(
+                Instant::now() < deadline,
+                "等待首帧 {frame} 后的双向收发，audio={received_audio} rumble={received_rumble}，{:?}",
+                service.snapshot()
+            );
             tokio::time::sleep(Duration::from_millis(2)).await;
         }
         assert!(pin_sent);
@@ -317,8 +397,52 @@ async fn wait_error(service: &mut SessionService<HostValidatingSessionAdapter<Ho
     }
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn remote_prepare_failure_restarts_psn_and_preserves_three_attempt_budget() {
+async fn accepted_start_without_console_confirmation_waits_for_manual_retry() {
     let server = psn::Mock::new(psn::Mode::SilentStart, false).await;
+    let mut service = domain(Arc::new(Records::default()));
+    let mut config = network();
+    config.signal.stage_timeout = Duration::from_millis(150);
+    service
+        .configure_remote(
+            RemoteConnector::new(
+                tokio::runtime::Handle::current(),
+                server.client.clone(),
+                config,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    service
+        .connect_remote("console".into(), Some([0x11; 32]))
+        .unwrap();
+    for requests in 1..=2 {
+        wait_error(&mut service).await;
+        let recovery = service.snapshot().recovery;
+        assert!(!recovery.interrupted);
+        assert_eq!(recovery.resume_attempt, 0);
+        assert!(recovery
+            .interruption_reason
+            .unwrap()
+            .contains("psn_reason=console_start_unconfirmed"));
+        assert_eq!(
+            server
+                .captured()
+                .iter()
+                .filter(|r| r.path.ends_with("/commands"))
+                .count(),
+            requests
+        );
+        if requests == 1 {
+            service.resume().unwrap();
+        }
+    }
+    service.disconnect();
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn remote_prepare_failure_restarts_psn_and_preserves_three_attempt_budget() {
+    let server = psn::Mock::new(psn::Mode::UnavailableStart, false).await;
     let records = Arc::new(Records::default());
     let mut service = domain(records.clone());
     let mut config = network();
@@ -338,6 +462,12 @@ async fn remote_prepare_failure_restarts_psn_and_preserves_three_attempt_budget(
         .unwrap();
     for attempt in 0..=3 {
         wait_error(&mut service).await;
+        assert!(service
+            .snapshot()
+            .message
+            .as_deref()
+            .unwrap()
+            .contains("http=503"));
         assert_eq!(service.snapshot().recovery.resume_attempt, attempt);
         assert_eq!(service.snapshot().recovery.interrupted, attempt < 3);
         if attempt < 3 {
@@ -369,6 +499,13 @@ async fn remote_prepare_failure_restarts_psn_and_preserves_three_attempt_budget(
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cancelling_blocked_registration_releases_socket_mapping_and_psn_before_commit() {
+    stop_blocked_registration(false).await;
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn host_terminate_during_registration_preserves_reason_and_releases_ports() {
+    stop_blocked_registration(true).await;
+}
+async fn stop_blocked_registration(host_terminate: bool) {
     let server = psn::Mock::new(psn::Mode::Normal, false).await;
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
     let (description, identity) = candidate(&socket);
@@ -417,6 +554,22 @@ async fn cancelling_blocked_registration_releases_socket_mapping_and_psn_before_
         tokio::time::sleep(Duration::from_millis(2)).await;
     };
     let before = Instant::now();
+    if host_terminate {
+        server.emit(psn::message(
+            serde_json::json!({"action":"TERMINATE","reqId":200,"error":0,"connRequest":{}}),
+        ));
+        wait_error(&mut service).await;
+        let failure = service.snapshot();
+        assert!(
+            failure
+                .message
+                .as_deref()
+                .unwrap()
+                .contains("主机终止远程会话"),
+            "{failure:?}"
+        );
+        assert!(failure.recovery.interrupted);
+    }
     service.disconnect();
     let cleanup = service.take_remote_cleanup();
     tokio::task::spawn_blocking(move || {

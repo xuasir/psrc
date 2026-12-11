@@ -16,6 +16,8 @@ use tokio_tungstenite::{
     WebSocketStream,
 };
 
+pub(super) const IDLE_NOTICE_WAIT: &str = "PSN推送轮询";
+
 struct Envelope {
     notice: Notice,
     _permit: OwnedSemaphorePermit,
@@ -77,7 +79,9 @@ impl Push {
             let result = client
                 .open_push(request, websocket, deadline, token)
                 .await
-                .inspect_err(|error| log::warn!("PSN推送握手失败：cause={error}"));
+                .inspect_err(|error| {
+                    log::warn!("PSN推送握手失败：stage=push_handshake cause={error}")
+                });
             match result {
                 Err(RemoteError::Service(401)) if !refresh => continue,
                 Err(RemoteError::Service(401)) => return Err(RemoteError::Authorization),
@@ -97,12 +101,12 @@ impl Push {
         let parent = stop.clone();
         let attached_parent = Arc::new(Mutex::new(None));
         let task_parent = attached_parent.clone();
-        let task = tokio::spawn(async move {
+        let task = tokio::spawn(super::with_current_log_context(async move {
             let result = receive(socket, sender, config, &parent, &task_stop, task_parent).await;
             if let Err(error) = result {
                 *task_health.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
             }
-        });
+        }));
         Ok(Self {
             receiver,
             health,
@@ -111,11 +115,22 @@ impl Push {
             task: Some(task),
         })
     }
-    pub async fn next(&mut self, deadline: Instant, token: &CancellationToken) -> Result<Notice> {
+    pub async fn next(
+        &mut self,
+        stage: &'static str,
+        deadline: Instant,
+        token: &CancellationToken,
+    ) -> Result<Notice> {
         if let Some(error) = self.health.lock().unwrap_or_else(|e| e.into_inner()).take() {
             return Err(error);
         }
-        let envelope = bounded(async { Ok(self.receiver.recv().await) }, deadline, token).await?;
+        let envelope = bounded(
+            stage,
+            async { Ok(self.receiver.recv().await) },
+            deadline,
+            token,
+        )
+        .await?;
         let envelope = envelope.ok_or_else(|| {
             self.health
                 .lock()
@@ -184,15 +199,26 @@ async fn receive(
             return Ok(());
         }
         let wake = pong.unwrap_or(ping);
-        let message=tokio::select! {
+        let message = tokio::select! {
             message=socket.next()=>message,
             _=tokio::time::sleep_until(wake.into())=>{
                 if pong.is_some(){return Err(RemoteError::Timeout("推送PONG"));}
-                bounded(async {socket.send(Message::Ping(Vec::new().into())).await.map_err(|_|RemoteError::PsnTransport("推送PING"))},Instant::now()+config.pong_timeout,parent).await?;
+                bounded(
+                    "推送PING",
+                    async {
+                        socket.send(Message::Ping(Vec::new().into()))
+                            .await
+                            .map_err(|_| RemoteError::PsnTransport("推送PING"))
+                    },
+                    Instant::now() + config.pong_timeout,
+                    parent,
+                ).await?;
                 pong=Some(Instant::now()+config.pong_timeout);continue;
             },
             _=tokio::time::sleep(std::time::Duration::from_millis(10))=>continue,
-        }.ok_or(RemoteError::PsnTransport("WebSocket关闭"))?.map_err(|_|RemoteError::PsnTransport("WebSocket接收"))?;
+        }
+        .ok_or(RemoteError::PsnTransport("WebSocket关闭"))?
+        .map_err(|_| RemoteError::PsnTransport("WebSocket接收"))?;
         match message {
             Message::Pong(bytes) if bytes.is_empty() => {
                 pong = None;
@@ -200,6 +226,7 @@ async fn receive(
             }
             Message::Ping(bytes) => {
                 bounded(
+                    "推送PONG",
                     async {
                         socket
                             .send(Message::Pong(bytes))

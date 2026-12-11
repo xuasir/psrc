@@ -24,30 +24,15 @@ impl Connection {
             return Err(RemoteError::Phase("握手需要新连接"));
         }
         self.sender = Sender::new(seed.sequence);
-        let init = wire::encode(&[Packet::init(
-            Kind::Init,
-            self.sender.next,
-            seed.header,
-            &[],
-        )?])?;
-        let response = self.exchange(&init, Kind::InitResponse, deadline, token)?;
+        self.header = seed.header;
+        let response = self.exchange(Kind::Init, &[], Kind::InitResponse, deadline, token)?;
         let cookie = &response
             .iter()
             .find(|p| p.flags == 12 && p.kind == Kind::InitResponse)
             .unwrap()
             .body[8..];
-        self.sender.consume_unreliable_sequence();
-        let cookie = wire::encode(&[Packet::init(
-            Kind::Cookie,
-            self.sender.next,
-            seed.header,
-            cookie,
-        )?])?;
-        if cookie.len() > self.config.datagram {
-            return Err(RemoteError::Invalid("握手cookie超限"));
-        }
-        let response = self.exchange(&cookie, Kind::CookieResponse, deadline, token)?;
-        self.sender.consume_unreliable_sequence();
+        let response =
+            self.exchange(Kind::Cookie, cookie, Kind::CookieResponse, deadline, token)?;
         let index = response
             .iter()
             .position(|p| p.flags == 12 && p.kind == Kind::CookieResponse)
@@ -61,14 +46,21 @@ impl Connection {
     }
     fn exchange(
         &mut self,
-        bytes: &[u8],
+        kind: Kind,
+        cookie: &[u8],
         expected: Kind,
         deadline: Instant,
         token: &CancellationToken,
     ) -> Result<Vec<Packet>> {
         let mut buffer = [0; 65536];
         for _ in 0..self.config.handshake_attempts {
-            self.send_raw(bytes, deadline, token)?;
+            let bytes =
+                wire::encode(&[Packet::init(kind, self.sender.next, self.header, cookie)?])?;
+            if bytes.len() > self.config.datagram {
+                return Err(RemoteError::Invalid("握手cookie超限"));
+            }
+            self.send_raw(&bytes, deadline, token)?;
+            self.sender.consume_unreliable_sequence();
             let phase_end = deadline.min(Instant::now() + self.config.handshake_wait);
             while Instant::now() < phase_end {
                 self.remaining(deadline, token)?;

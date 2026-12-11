@@ -29,7 +29,7 @@ pub use creation::PendingCreation;
 pub use diagnostics::PsnRequestFailure;
 pub use endpoints::Endpoints;
 pub use file_store::FileCreationStore;
-pub use journal::CreationStore;
+pub use journal::{CreationHistory, CreationStore};
 pub struct PsnClient {
     pub(super) account_id: u64,
     provider: Arc<dyn PsnCredentialProvider>,
@@ -54,7 +54,6 @@ impl PsnClient {
         }
         let builder = Client::builder()
             .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(8))
             .timeout(Duration::from_secs(10));
         let client = if endpoints.local {
             builder.no_proxy()
@@ -81,6 +80,7 @@ impl PsnClient {
         token: &CancellationToken,
     ) -> Result<PsnCredentials> {
         let credentials = bounded(
+            "获取PSN凭据",
             self.provider.credentials(refresh, deadline, token),
             deadline,
             token,
@@ -156,7 +156,29 @@ impl PsnClient {
         let (url, body) = match platform {
             HostPlatform::Ps5 => {
                 let duid = duid.ok_or(RemoteError::Invalid("PS5设备标识"))?;
-                let params=Zeroizing::new(json!({"accountId":self.account_id,"roomId":0,"sessionId":id,"clientType":"Windows","data1":STANDARD.encode(data1),"data2":STANDARD.encode(data2)}).to_string());
+                #[derive(serde::Serialize)]
+                #[serde(rename_all = "camelCase")]
+                struct InitialParams<'a> {
+                    account_id: u64,
+                    room_id: u8,
+                    session_id: &'a str,
+                    client_type: &'a str,
+                    data1: &'a str,
+                    data2: &'a str,
+                }
+                let data1 = Zeroizing::new(STANDARD.encode(data1));
+                let data2 = Zeroizing::new(STANDARD.encode(data2));
+                let params = Zeroizing::new(
+                    serde_json::to_string(&InitialParams {
+                        account_id: self.account_id,
+                        room_id: 0,
+                        session_id: id,
+                        client_type: "Windows",
+                        data1: &data1,
+                        data2: &data2,
+                    })
+                    .map_err(|_| RemoteError::Invalid("PS5启动参数"))?,
+                );
                 (
                     self.endpoints
                         .api

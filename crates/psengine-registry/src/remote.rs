@@ -22,6 +22,7 @@ impl std::fmt::Debug for RemoteRegistrationRequest {
 }
 pub struct RemoteRegistrationResult {
     pub socket: UdpSocket,
+    pub next_handshake: HandshakeSeed,
     pub artifact: RegistrationArtifact,
 }
 pub fn register(
@@ -78,14 +79,16 @@ pub fn register(
         )
         .map_err(remote_error)?;
     let mut stream = RudpStream::new(connection, token.clone()).map_err(remote_error)?;
-    for bytes in [header.as_bytes(), &*payload] {
-        let mut offset = 0;
-        while offset < bytes.len() {
-            check(deadline, token)?;
-            offset += stream
-                .write_until(&bytes[offset..], deadline)
-                .map_err(remote_error)?;
-        }
+    // PSN 注册的首个 SESSION 同时承载 HTTP 头和加密正文。
+    let mut packet = Zeroizing::new(Vec::with_capacity(header.len() + payload.len()));
+    packet.extend_from_slice(header.as_bytes());
+    packet.extend_from_slice(&payload);
+    let mut offset = 0;
+    while offset < packet.len() {
+        check(deadline, token)?;
+        offset += stream
+            .write_until(&packet[offset..], deadline)
+            .map_err(remote_error)?;
     }
     let response = crate::transport::read_response(&mut stream, deadline, token)?;
     if response.status_code != 200 {
@@ -118,8 +121,10 @@ pub fn register(
         psn_account_id: Some(request.account_id.to_base64()),
     });
     check(deadline, token)?;
+    let (socket, next_handshake) = stream.into_next_handshake().map_err(remote_error)?;
     Ok(RemoteRegistrationResult {
-        socket: stream.into_socket().map_err(remote_error)?,
+        socket,
+        next_handshake,
         artifact,
     })
 }

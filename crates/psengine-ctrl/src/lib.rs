@@ -124,6 +124,17 @@ pub trait ControlSessionEngine: Send + Sync {
     fn request_remote_switch(&mut self) -> Result<(), ControlProtocolError> {
         Err(ControlProtocolError::Unavailable)
     }
+    fn remote_data_port_ready(&mut self) -> Result<(), ControlProtocolError> {
+        Err(ControlProtocolError::Unavailable)
+    }
+    fn install_registered_socket(
+        &mut self,
+        socket: std::net::UdpSocket,
+        config: psengine_remote::rudp::Config,
+        _seed: psengine_remote::rudp::HandshakeSeed,
+    ) -> Result<(), ControlProtocolError> {
+        self.install_remote_socket(socket, config)
+    }
     fn restore_lan_transport(&mut self) {}
     fn control_context(&self) -> Option<ControlSessionContext> {
         None

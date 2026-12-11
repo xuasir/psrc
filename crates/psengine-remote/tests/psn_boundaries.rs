@@ -178,7 +178,7 @@ async fn rejected_result_and_invalid_accept_close_with_the_original_error() {
         let mut session = started(&server, &token).await;
         let result = if scenario == 0 {
             server.emit(message(
-                json!({"action":"RESULT","reqId":1,"error":701,"connRequest":{}}),
+                json!({"action":"RESULT","reqId":2,"error":701,"connRequest":{}}),
             ));
             session
                 .offer(RemotePort::Control, local_description(), deadline(), &token)

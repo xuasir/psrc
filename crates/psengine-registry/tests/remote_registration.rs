@@ -3,10 +3,7 @@ mod udp;
 use app_core::CancellationToken;
 use psengine_crypto::*;
 use psengine_registry::{remote::*, *};
-use psengine_remote::{
-    rudp::{Connection, HandshakeSeed},
-    signaling::RemoteRegistrationData,
-};
+use psengine_remote::{rudp::Connection, signaling::RemoteRegistrationData};
 use std::{sync::mpsc, time::Duration};
 use zeroize::Zeroizing;
 fn data() -> RemoteRegistrationData {
@@ -68,17 +65,20 @@ fn ps4_ps5_auto_register_encrypted_response_then_rehandshake_same_socket() {
         let (tx, rx) = mpsc::channel();
         let thread = std::thread::spawn(move || {
             let mut peer = udp::Peer::handshake(host, 0xffff, false);
-            let header = peer.header();
+            let bytes = peer.data();
+            let boundary = bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+            let header = std::str::from_utf8(&bytes[..boundary]).unwrap();
             assert!(header.starts_with(&format!("POST {} HTTP/1.1", profile.request_path())));
             assert!(header.contains("HOST: 127.0.0.1\r\n"));
-            let length = header
+            let length: usize = header
                 .lines()
                 .find_map(|line| line.strip_prefix("Content-Length: "))
                 .unwrap()
                 .parse()
                 .unwrap();
-            let payload = peer.read_bytes(length);
-            let cipher = cipher(profile, &payload);
+            let payload = &bytes[boundary..];
+            assert_eq!(payload.len(), length);
+            let cipher = cipher(profile, payload);
             let plaintext = cipher.decrypt(0, &payload[480..]);
             assert!(std::str::from_utf8(&plaintext)
                 .unwrap()
@@ -93,8 +93,10 @@ fn ps4_ps5_auto_register_encrypted_response_then_rehandshake_same_socket() {
             let response =
                 format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len()).into_bytes();
             peer.write(&[response, body].concat());
+            let expected = (peer.header_id, peer.remote);
             let socket = peer.finish();
             let peer = udp::Peer::handshake(socket, 25, false);
+            assert_eq!((peer.header_id, peer.init_sequence), expected);
             tx.send(peer.socket.peer_addr().unwrap()).unwrap();
         });
         let result = register(
@@ -111,7 +113,7 @@ fn ps4_ps5_auto_register_encrypted_response_then_rehandshake_same_socket() {
         let mut connection = Connection::new(result.socket, udp::config()).unwrap();
         connection
             .handshake(
-                HandshakeSeed::random().unwrap(),
+                result.next_handshake,
                 udp::deadline(),
                 &CancellationToken::default(),
             )

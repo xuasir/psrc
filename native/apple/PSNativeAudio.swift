@@ -11,6 +11,12 @@ struct PSNativeAudioSettings: Sendable, Equatable {
 }
 
 /// AVAudioEngine 输出、路由和采集共用一个串行生命周期域。
+enum PSNativeAudioDiagnostic: Sendable {
+    case permission(Bool)
+    case route(inputs: Int, outputs: Int, rate: Double)
+    case microphone(frames: UInt64, accepted: UInt64, rejected: UInt64)
+}
+
 final class PSNativeAudio: @unchecked Sendable {
     private static let logger = Logger(subsystem: "com.xuasir.psrcc", category: "Microphone")
     private final class EngineNotification: @unchecked Sendable {
@@ -61,13 +67,15 @@ final class PSNativeAudio: @unchecked Sendable {
     private var inputDevice = ""
 #endif
     private let warning: @Sendable (String) -> Void
+    private let diagnostic: @Sendable (UInt64, PSNativeAudioDiagnostic) -> Void
     private let microphoneState: @Sendable (Bool) -> Void
     private let recordPermission: @Sendable () async -> Bool
 
-    init(settings: PSNativeAudioSettings, generation: UInt64 = 1, sendMicrophone: @escaping @Sendable (UnsafeBufferPointer<Float>, UInt64) -> Int32, resetMicrophone: @escaping @Sendable (UInt64) -> Void = { _ in }, warning: @escaping @Sendable (String) -> Void, microphoneState: @escaping @Sendable (Bool) -> Void, recordPermission: @escaping @Sendable () async -> Bool = { await PSNativeAudio.systemRecordPermission() }) {
+    init(settings: PSNativeAudioSettings, generation: UInt64 = 1, sendMicrophone: @escaping @Sendable (UnsafeBufferPointer<Float>, UInt64) -> Int32, resetMicrophone: @escaping @Sendable (UInt64) -> Void = { _ in }, warning: @escaping @Sendable (String) -> Void, microphoneState: @escaping @Sendable (Bool) -> Void, diagnostic: @escaping @Sendable (UInt64, PSNativeAudioDiagnostic) -> Void = { _, _ in }, recordPermission: @escaping @Sendable () async -> Bool = { await PSNativeAudio.systemRecordPermission() }) {
         self.sendMicrophone = sendMicrophone; self.settings = settings; self.warning = warning; self.microphoneState = microphoneState
         self.generation = generation; self.resetMicrophone = resetMicrophone
         self.recordPermission = recordPermission
+        self.diagnostic = diagnostic
         let center = NotificationCenter.default
 #if os(iOS)
         notifications.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] note in
@@ -122,6 +130,14 @@ final class PSNativeAudio: @unchecked Sendable {
                 warning("audio_configuration: \(error)"); microphoneState(microphoneMuted)
                 throw error
             }
+        }
+    }
+    /// 沿共享引擎静音游戏声音，重建后继续沿用当前输出状态。
+    func setOutputMuted(_ muted: Bool) throws {
+        try queue.sync {
+            guard !closed else { throw PSMediaError.invalidPacket }
+            outputMuted = muted
+            engine?.mainMixerNode.outputVolume = muted ? 0 : outputVolume
         }
     }
 #if os(macOS)
@@ -186,6 +202,7 @@ final class PSNativeAudio: @unchecked Sendable {
         return await withCheckedContinuation { continuation in
             queue.async { [weak self] in
                 guard let self, !self.closed, self.microphoneRequest == request else { continuation.resume(returning: false); return }
+                if !muted { self.diagnostic(self.generation, .permission(authorized)) }
                 guard authorized else {
                     self.microphoneMuted = true; self.pendingMicrophone.removeAll(keepingCapacity: true)
                     try? self.rebuild()
@@ -320,6 +337,7 @@ final class PSNativeAudio: @unchecked Sendable {
         appliedRoute = Self.routeIdentity()
         let inputs = audioSession.currentRoute.inputs.map { "\($0.portName):\($0.portType.rawValue)" }.joined(separator: ",")
         let outputs = audioSession.currentRoute.outputs.map { "\($0.portName):\($0.portType.rawValue)" }.joined(separator: ",")
+        diagnostic(generation, .route(inputs: audioSession.currentRoute.inputs.count, outputs: audioSession.currentRoute.outputs.count, rate: audioSession.sampleRate))
         Self.logger.notice("audio_route inputs=\(inputs, privacy: .public) outputs=\(outputs, privacy: .public) inputChannels=\(audioSession.inputNumberOfChannels) maxInputChannels=\(audioSession.maximumInputNumberOfChannels) outputChannels=\(audioSession.outputNumberOfChannels) maxOutputChannels=\(audioSession.maximumOutputNumberOfChannels)")
 #endif
         let engine = AVAudioEngine()
@@ -438,6 +456,7 @@ final class PSNativeAudio: @unchecked Sendable {
             if result > 0 {microphoneAccepted += 1} else {microphoneRejected += 1}
             if Date().timeIntervalSince(microphoneDiagnosticAt) >= 5 {
                 microphoneDiagnosticAt = Date()
+                diagnostic(generation, .microphone(frames: microphoneFrames, accepted: microphoneAccepted, rejected: microphoneRejected))
                 let peak = pendingMicrophone.prefix(480).map {abs($0)}.max() ?? 0
                 Self.logger.notice("microphone_pcm frames=\(self.microphoneFrames) accepted=\(self.microphoneAccepted) rejected=\(self.microphoneRejected) peak=\(peak)")
             }

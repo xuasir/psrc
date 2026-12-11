@@ -1,5 +1,6 @@
 #ifndef PSRC_MOBILE_H
 #define PSRC_MOBILE_H
+#include <stdbool.h>
 #include "../../../../native/include/PSRCMedia.h"
 uint64_t psrc_mobile_clock_ns(void);
 int32_t psrc_mobile_session_poll(uint64_t session, uint32_t timeout_ms, PSRCMediaPacket *output);
@@ -24,6 +25,10 @@ int32_t psrc_mobile_controller_input(uint64_t session, uint64_t generation, cons
 int32_t psrc_mobile_controller_config(uint64_t session, uint64_t generation, const char *config);
 int32_t psrc_mobile_controller_motion_reset(uint64_t session, uint64_t generation);
 int32_t psrc_mobile_virtual_input(uint64_t session, uint64_t generation, const PSRCVirtualInput *input);
+typedef void (*PSRCTraceSink)(uint8_t level, const char *target, uint32_t line, const char *stage,
+                              uint16_t http_status, const char *operation_id, const char *attempt_id);
+typedef bool (*PSRCTraceFilter)(uint8_t level);
+void psrc_mobile_trace_set_sink(PSRCTraceSink sink, PSRCTraceFilter filter);
 char *psrc_mobile_call(const char *input);
 void psrc_mobile_free(char *result);
 void psrc_mobile_cancel(const char *operation_id);

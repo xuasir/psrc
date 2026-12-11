@@ -185,10 +185,13 @@ fn native_microphone_lengths_skip_without_advancing_history() {
                 } else {
                     psengine_takion::TakionVersion::Ps4
                 };
-                assert_eq!(
-                    p.encode(version, 0).unwrap(),
-                    bytes(&row["reference"]["output"])
-                );
+                assert_eq!(p.index, count as u16);
+                if count == 0 {
+                    assert_eq!(
+                        p.encode(version, 0).unwrap(),
+                        bytes(&row["reference"]["output"])
+                    );
+                }
                 sender.commit(&p).unwrap();
                 count += 1;
             }
@@ -196,12 +199,9 @@ fn native_microphone_lengths_skip_without_advancing_history() {
         assert_eq!(count, row["reference"]["sends"].as_u64().unwrap());
         assert!(sender.prepare_encoded(&[1; 3]).is_none());
         if size != 40 {
-            assert!(sender.prepare([7; 40]).is_none());
-            assert!(sender.prepare([8; 40]).is_none());
             let p = sender.prepare([9; 40]).unwrap();
             assert_eq!(p.index, 0);
-            assert_eq!(&p.payload[40..80], &[7; 40]);
-            assert_eq!(&p.payload[80..], &[8; 40]);
+            assert_eq!(p.payload, [9; 120]);
         }
     }
 }

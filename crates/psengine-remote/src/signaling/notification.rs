@@ -1,10 +1,10 @@
 //! 推送通知类型与注册随机数据，规格见 docs/protocol/psn-signaling.md。
 use super::{
     message::{account, string},
-    SessionMessage,
+    SessionMessage, NOTIFICATION_BASE64,
 };
 use crate::{RemoteError, Result};
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::Engine;
 use serde_json::Value;
 use zeroize::Zeroizing;
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +41,7 @@ pub struct Notice {
     pub session_id: Option<String>,
     pub account_id: Option<u64>,
     pub kind: NoticeKind,
+    pub(super) creation_contexts: Vec<String>,
 }
 impl Notice {
     pub fn parse(bytes: &[u8]) -> Result<Self> {
@@ -81,10 +82,28 @@ impl Notice {
             s if s.len() <= 256 => NoticeKind::Other(s.into()),
             _ => return Err(RemoteError::Invalid("通知dataType")),
         };
+        // 创建和成员通知的 contexts 是 PSN 推送信封字段，其他类型无需保存。
+        let creation_contexts = if matches!(
+            kind,
+            NoticeKind::Created { .. } | NoticeKind::MembersCreated(_)
+        ) {
+            v["contexts"]
+                .as_array()
+                .filter(|items| items.len() <= 16)
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| entry["contextId"].as_str())
+                .filter(|id| super::uuid(id).is_ok())
+                .map(str::to_owned)
+                .collect()
+        } else {
+            Vec::new()
+        };
         Ok(Self {
             session_id,
             account_id,
             kind,
+            creation_contexts,
         })
     }
 }
@@ -127,12 +146,12 @@ pub fn decode_registration_data(value: &str) -> Result<Zeroizing<[u8; 16]>> {
         return Err(RemoteError::Invalid("customData1长度"));
     }
     let first = Zeroizing::new(
-        STANDARD
+        NOTIFICATION_BASE64
             .decode(value)
             .map_err(|_| RemoteError::Invalid("customData1首层Base64"))?,
     );
     let second = Zeroizing::new(
-        STANDARD
+        NOTIFICATION_BASE64
             .decode(&*first)
             .map_err(|_| RemoteError::Invalid("customData1内层Base64"))?,
     );

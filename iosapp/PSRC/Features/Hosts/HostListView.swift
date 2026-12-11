@@ -244,7 +244,7 @@ struct HostListView: View {
         let primaryDisabled = streamStore.isPresentingSession
             || (focal.isRegistered && (!hostStore.supportsStreaming || !(focal.hasDirectRoute || focal.hasPSNRoute)))
         let routeSummary = psLocalizedString(focal.isRegistered ? "host.paired" : "host.pending_pairing")
-            + " · " + psLocalizedString(focal.routeLabelKey)
+            + " · " + psLocalizedString(focal.routeLabelKey(psnAvailable: hostStore.accountStore.hasIdentity))
 
         Group {
             if isWide {
@@ -379,7 +379,8 @@ struct HostListView: View {
                     isSelected: isSelected,
                     showsChevron: false,
                     showsSurface: false,
-                    streamerMode: settingsStore.general.streamerMode
+                    streamerMode: settingsStore.general.streamerMode,
+                    psnAvailable: hostStore.accountStore.hasIdentity
                 )
             }
             .buttonStyle(.plain)
@@ -423,13 +424,16 @@ struct HostListView: View {
         Task {
             target.loginPin = hostStore.consoleLoginPin(for: target.id)
             let connectionRoute: PSStreamConnectionRoute = .automatic
+            let psnAvailable = hostStore.accountStore.hasIdentity
+            let profile = target.videoTarget(for: connectionRoute, psnAvailable: psnAvailable)
             await streamStore.startSession(
                 for: target,
-                videoConfig: settingsStore.videoConfig(for: target.videoTarget),
+                videoConfig: settingsStore.videoConfig(for: profile),
                 audioConfig: settingsStore.activeProfile.audioNetwork,
                 preferredTouchMode: controllerStore.preferences.touchOverlayMode,
                 accountStore: hostStore.accountStore,
-                connectionRoute: connectionRoute
+                connectionRoute: connectionRoute,
+                videoTarget: profile
             )
         }
     }
@@ -453,6 +457,7 @@ struct HostSummaryCard: View {
     var showsChevron: Bool = true
     var showsSurface: Bool = true
     var streamerMode: Bool = false
+    var psnAvailable: Bool = true
 
     private var powerDotColor: Color {
         if !host.isRegistered { return PSThemePalette.info }
@@ -569,7 +574,7 @@ struct HostSummaryCard: View {
                         .foregroundStyle(PSThemePalette.textSecondary)
                 }
             } else {
-                Text(psLocalizedString(host.isRegistered ? "host.paired" : "host.pending_pairing") + " · " + psLocalizedString(host.routeLabelKey))
+                Text(psLocalizedString(host.isRegistered ? "host.paired" : "host.pending_pairing") + " · " + psLocalizedString(host.routeLabelKey(psnAvailable: psnAvailable)))
                     .psFont(.caption)
                     .foregroundStyle(PSThemePalette.textSecondary)
             }
@@ -725,14 +730,18 @@ struct HostDetailView: View {
         )
         let route = selection.wrappedValue.connectionRoute
         let hasRoute = host.hasDirectRoute || host.hasPSNRoute
-        let usesPSN = hasRoute && route.usesPSN(for: host)
-        let needsPSNLogin = usesPSN && !hostStore.accountStore.hasIdentity
+        let psnAvailable = hostStore.accountStore.hasIdentity
+        let usesPSN = hasRoute && route.usesPSN(for: host, psnAvailable: psnAvailable)
+        let needsPSNLogin = usesPSN && !psnAvailable
         let address = addresses.first { $0.value == selectedDirectAddress }
             ?? addresses.first { $0.value == host.preferredDirectAddress }
             ?? addresses.first
-        let profile = usesPSN ? (host.model.isPS5Family ? .ps5 : .ps4) : host.videoTarget
+        let profile = host.videoTarget(
+            for: route,
+            directAddress: route == .direct ? address?.value : nil,
+            psnAvailable: psnAvailable
+        )
         let video = settingsStore.videoConfig(for: profile)
-
         return VStack(alignment: .leading, spacing: 12) {
             HostSummaryCard(
                 host: host,
@@ -775,7 +784,7 @@ struct HostDetailView: View {
                             ),
                             optionLabel: \.label
                         )
-                    } else if let currentAddress = route == .direct ? address?.value : host.preferredDirectAddress {
+                    } else if let currentAddress = route == .direct ? address?.value : host.resolvedDirectAddress(preferLAN: host.hasFreshLAN) {
                         PSSettingsFact(label: psLocalizedString("host.address"), value: masked(currentAddress), monospacedDigits: true)
                     }
                     if host.hasFreshLAN {
@@ -789,7 +798,7 @@ struct HostDetailView: View {
             }
 
             if host.isRegistered && hasRoute && hostStore.supportsStreaming {
-                streamSummary(video)
+                streamSummary(video, profile: profile)
             }
 
             if !host.isRegistered {
@@ -801,7 +810,7 @@ struct HostDetailView: View {
             } else {
                 let wakesHost = !usesPSN && host.primaryActionKind == .wakeAndConnect
                 Button(psLocalizedString(wakesHost ? "host.wake_connect" : "host.connect")) {
-                    connect(host, route: route, address: address?.value, video: video)
+                    connect(host, route: route, address: address?.value, video: video, targetProfile: profile)
                 }
                 .buttonStyle(PSPrimaryButtonStyle())
                 .disabled(streamStore.isPresentingSession || !hostStore.supportsStreaming || !hasRoute)
@@ -815,10 +824,15 @@ struct HostDetailView: View {
         .psBrandHeroSurface(radius: PSLayoutPolicy.heroRadius)
     }
 
-    private func streamSummary(_ video: PSVideoTargetConfig) -> some View {
+    private func streamSummary(_ video: PSVideoTargetConfig, profile: PSStreamTargetProfile) -> some View {
         let audioOnly = settingsStore.activeProfile.audioNetwork.avMode == .audioOnly
+        let profileName: String = switch profile {
+        case .ps5: "PS5"
+        case .ps4: "PS4"
+        case .local: psLocalizedString("settings.video.target.local")
+        }
         let bitrate = video.bitrateMbps.formatted(.number.precision(.fractionLength(0...1)))
-        let summary = "\(video.resolution.rawValue) · \(video.fps.rawValue) FPS · \(video.codec.rawValue) · \(bitrate) Mbps"
+        let summary = "\(profileName) · \(video.resolution.rawValue) · \(video.fps.rawValue) FPS · \(video.codec.rawValue) · \(bitrate) Mbps"
         return VStack(alignment: .leading, spacing: 4) {
             Text(psLocalizedString("host.stream_settings"))
                 .psFont(.caption)
@@ -848,7 +862,7 @@ struct HostDetailView: View {
         PSRCHostStore.maskSensitive(value, enabled: settingsStore.general.streamerMode)
     }
 
-    private func connect(_ host: PSConsoleHost, route: PSStreamConnectionRoute, address: String?, video: PSVideoTargetConfig) {
+    private func connect(_ host: PSConsoleHost, route: PSStreamConnectionRoute, address: String?, video: PSVideoTargetConfig, targetProfile: PSStreamTargetProfile) {
         var target = host
         if route == .direct, let address { target.ipAddress = address }
         Task {
@@ -859,7 +873,8 @@ struct HostDetailView: View {
                 audioConfig: settingsStore.activeProfile.audioNetwork,
                 preferredTouchMode: controllerStore.preferences.touchOverlayMode,
                 accountStore: hostStore.accountStore,
-                connectionRoute: route
+                connectionRoute: route,
+                videoTarget: targetProfile
             )
         }
     }

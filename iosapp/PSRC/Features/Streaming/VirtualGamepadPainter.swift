@@ -107,17 +107,42 @@ enum PSVirtualGamepadPainter {
         }
     }
 
-    static func drawFusionContact(at point: CGPoint, left: Bool, opacity: Double, context: CGContext) {
+    static func drawFusionContact(at point: CGPoint, opacity: Double, context: CGContext) {
+        drawFusionCircle(at: point, radius: 21, color: ink, fillAlpha: 0.34, strokeAlpha: 0.64,
+                         opacity: opacity, context: context)
+    }
+
+    static func drawFusionStickCenter(in region: CGRect, pressed: Bool, opacity: Double, context: CGContext) {
+        let center = CGPoint(x: region.midX, y: region.midY)
+        drawFusionCircle(at: center, radius: 25, color: pressed ? accent : ink,
+                         fillAlpha: pressed ? 0.22 : 0.06, strokeAlpha: pressed ? 0.50 : 0.16,
+                         opacity: opacity, context: context)
+    }
+
+    private static func drawFusionCircle(at point: CGPoint, radius: CGFloat, color: UIColor,
+                                         fillAlpha: CGFloat, strokeAlpha: CGFloat, opacity: Double, context: CGContext) {
         context.saveGState()
         defer { context.restoreGState() }
         context.setAlpha(min(1, max(0.25, opacity)))
-        let frame = CGRect(x: point.x - 18, y: point.y - 18, width: 36, height: 36)
-        cap(UIBezierPath(ovalIn: frame), active: true, outlined: true, context: context)
-        icon(left ? "arrow.up.and.down.and.arrow.left.and.right" : "viewfinder", in: frame, size: 17)
+        let frame = CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)
+        if UIAccessibility.isReduceTransparencyEnabled {
+            context.setFillColor(UIColor(PSThemePalette.darkCanvas).cgColor)
+            context.fillEllipse(in: frame)
+        }
+        let highContrast = UIAccessibility.isDarkerSystemColorsEnabled
+        context.setFillColor(color.withAlphaComponent(fillAlpha).cgColor)
+        context.setStrokeColor(color.withAlphaComponent(highContrast ? max(0.55, strokeAlpha) : strokeAlpha).cgColor)
+        context.setLineWidth(highContrast ? 1.5 : 1)
+        context.addEllipse(in: frame)
+        context.drawPath(using: .fillStroke)
     }
 
     private static func cap(_ path: UIBezierPath, active: Bool, outlined: Bool = false, context: CGContext) {
         if outlined {
+            if UIAccessibility.isReduceTransparencyEnabled {
+                UIColor(PSThemePalette.color(hex: PSThemePaletteHex.streamSurfaceBottom)).setFill()
+                path.fill()
+            }
             let contrast = UIAccessibility.isDarkerSystemColorsEnabled ? 0.85 : 0.54
             (active ? accent : ink.withAlphaComponent(contrast)).setStroke()
             path.lineWidth = active ? 1.65 : 0.95

@@ -289,6 +289,154 @@ async fn storage_failure_blocks_post_or_keeps_remote_proof_for_safe_retry() {
     }
 }
 #[tokio::test]
+async fn restart_recovers_late_scoped_notice_before_new_post() {
+    const OLD_ID: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const CONTEXT: &str = "77777777-7777-4777-8777-777777777777";
+    let server = Mock::new(Mode::Normal, false).await;
+    let store = Arc::new(Store::default());
+    *store.bytes.lock().unwrap() = Some(serde_json::to_vec(&json!({
+        "version":1,"account_id":ACCOUNT,"records":[{"push_context":CONTEXT,"submitted":true,"candidates":[],"confirmed":[]}]
+    })).unwrap());
+    server.client.attach_creation_store(store.clone()).unwrap();
+    // 参考推送将 UUID 放在 body.data，会话关联值放在顶层 contexts 数组。
+    let created = |id: &str, account: u64, context: &str| {
+        json!({
+            "dataType":"psn:sessionManager:sys:remotePlaySession:created", "to":{"accountId":account.to_string()},
+            "body":{"data":{"sessionId":id}}, "contexts":[{"contextId":context,"sequenceNumber":1}]
+        })
+    };
+    server.emit(created(ID, ACCOUNT + 1, CONTEXT));
+    server.emit(created(ID, ACCOUNT, ID));
+    server.emit(created(OLD_ID, ACCOUNT, CONTEXT));
+    let mut session = PsnSession::open(
+        server.client.clone(),
+        HostPlatform::Ps5,
+        Some([0x11; 32]),
+        config(),
+        deadline(),
+        &CancellationToken::default(),
+    )
+    .await
+    .unwrap();
+    let requests = server.captured();
+    let deleted = requests.iter().position(|r| r.method == "DELETE").unwrap();
+    let created = requests.iter().position(|r| r.method == "POST").unwrap();
+    assert!(deleted < created);
+    assert_eq!(
+        requests[deleted].path,
+        format!("/api/sessionManager/v1/remotePlaySessions/{OLD_ID}/members/me")
+    );
+    assert_eq!(server.deleted(), 1);
+    session.close().await.unwrap();
+    let journal: Value =
+        serde_json::from_slice(store.bytes.lock().unwrap().as_deref().unwrap()).unwrap();
+    assert_eq!(journal["records"], json!([]));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn connection_with_silent_history_preserves_evidence_and_bounds_retries() {
+    const OLD_CONTEXT: &str = "77777777-7777-4777-8777-777777777777";
+    const OLD_ID: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    for mode in [Mode::Normal, Mode::SilentLostCreate] {
+        let server = Mock::new(mode, false).await;
+        let store = Arc::new(Store::default());
+        let old =
+            json!({"push_context":OLD_CONTEXT,"submitted":true,"candidates":[],"confirmed":[]});
+        *store.bytes.lock().unwrap() = Some(
+            serde_json::to_vec(&json!({
+                "version":1,"account_id":ACCOUNT,"records":[old]
+            }))
+            .unwrap(),
+        );
+        server.client.attach_creation_store(store.clone()).unwrap();
+        let history = CreationHistory::before_connection(&server.client);
+        let token = CancellationToken::default();
+        let open = || {
+            PsnSession::open_with_history(
+                server.client.clone(),
+                HostPlatform::Ps5,
+                Some([0x11; 32]),
+                SignalConfig {
+                    cleanup_timeout: Duration::from_millis(90),
+                    ..config()
+                },
+                deadline(),
+                &token,
+                &history,
+            )
+        };
+        if mode == Mode::Normal {
+            let mut session = open().await.unwrap();
+            assert_eq!(
+                server
+                    .captured()
+                    .iter()
+                    .filter(|r| r.path.starts_with("/np/serveraddr"))
+                    .count(),
+                1
+            );
+            assert_eq!(
+                server.client.pending_creations()[0].push_context,
+                OLD_CONTEXT
+            );
+            assert_eq!(server.deleted(), 0);
+            let discarded = session.discarded;
+            server.emit(json!({
+                "dataType":"psn:sessionManager:sys:rps:members:created",
+                "to":{"accountId":ACCOUNT.to_string()},
+                "body":{"data":{"members":[{"deviceUniqueId":"11".repeat(32),"accountId":ACCOUNT.to_string()}]}},
+                "contexts":[{"contextId":OLD_CONTEXT}]
+            }));
+            server.emit(json!({
+                "dataType":"psn:sessionManager:sys:remotePlaySession:created",
+                "to":{"accountId":ACCOUNT.to_string()}, "body":{"data":{"sessionId":OLD_ID}},
+                "contexts":[{"contextId":OLD_CONTEXT}]
+            }));
+            // 复用推送时，带旧 context 的无 sessionId 成员和有 UUID 的旧通知均被隔离。
+            for _ in 0..2 {
+                session
+                    .poll_during(deadline(), Duration::from_millis(250), &token)
+                    .await
+                    .unwrap();
+            }
+            assert_eq!(session.discarded, discarded + 2);
+            session.close().await.unwrap();
+            let saved: Value = serde_json::from_slice(&store.load().unwrap().unwrap()).unwrap();
+            assert_eq!(saved["records"].as_array().unwrap().len(), 1);
+            assert_eq!(saved["records"][0]["confirmed"], json!([OLD_ID]));
+            assert_eq!(server.deleted(), 1);
+            assert!(server
+                .captured()
+                .iter()
+                .filter(|r| r.method == "DELETE")
+                .all(|r| r.path.contains(ID)));
+        } else {
+            assert!(matches!(
+                open().await,
+                Err(RemoteError::CleanupPending { .. })
+            ));
+            assert!(
+                matches!(open().await, Err(RemoteError::CleanupPending { cause, .. }) if matches!(*cause, RemoteError::CreationUnverified))
+            );
+            let saved: Value = serde_json::from_slice(&store.load().unwrap().unwrap()).unwrap();
+            assert_eq!(saved["records"][0], old);
+            assert_eq!(saved["records"].as_array().unwrap().len(), 2);
+            assert_eq!(server.deleted(), 0);
+        }
+        assert_eq!(
+            server
+                .captured()
+                .iter()
+                .filter(|r| r.method == "POST")
+                .count(),
+            1
+        );
+        server.stop().await;
+    }
+}
+
+#[tokio::test]
 async fn unsubmitted_restart_discards_local_preparation_without_network() {
     let server = Mock::new(Mode::Normal, false).await;
     let store = Arc::new(Store::default());
@@ -386,4 +534,50 @@ fn journal_rejects_corruption_wrong_identity_version_and_evidence_budget() {
         ));
         assert!(!client.has_creation_store());
     }
+}
+
+#[tokio::test]
+async fn unscoped_foreign_notice_during_recovery_does_not_pollute_deferred_history() {
+    const OLD_CONTEXT: &str = "77777777-7777-4777-8777-777777777777";
+    const FOREIGN_ID: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    let server = Mock::new(Mode::Normal, false).await;
+    let store = Arc::new(Store::default());
+    let old = json!({"push_context":OLD_CONTEXT,"submitted":true,"candidates":[],"confirmed":[]});
+    *store.bytes.lock().unwrap() = Some(
+        serde_json::to_vec(&json!({
+            "version":1,"account_id":ACCOUNT,"records":[old]
+        }))
+        .unwrap(),
+    );
+    server.client.attach_creation_store(store.clone()).unwrap();
+    let history = CreationHistory::before_connection(&server.client);
+    // 恢复等待期间到达无 contexts 的无关会话创建通知，核验不归属后不得污染历史记录。
+    server.emit(json!({
+        "dataType":"psn:sessionManager:sys:remotePlaySession:created",
+        "to":{"accountId":ACCOUNT.to_string()},
+        "body":{"data":{"sessionId":FOREIGN_ID}}
+    }));
+    let token = CancellationToken::default();
+    let mut session = PsnSession::open_with_history(
+        server.client.clone(),
+        HostPlatform::Ps5,
+        Some([0x11; 32]),
+        SignalConfig {
+            cleanup_timeout: Duration::from_millis(90),
+            ..config()
+        },
+        deadline(),
+        &token,
+        &history,
+    )
+    .await
+    .unwrap();
+    let pending = server.client.pending_creations();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].push_context, OLD_CONTEXT);
+    assert!(pending[0].candidates.is_empty());
+    session.close().await.unwrap();
+    let saved: Value = serde_json::from_slice(&store.load().unwrap().unwrap()).unwrap();
+    assert_eq!(saved["records"], json!([old]));
+    server.stop().await;
 }

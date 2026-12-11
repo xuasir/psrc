@@ -3,7 +3,7 @@ import Foundation
 
 /// 有界 PCM 环形缓冲；渲染回调只读预分配内存，欠载后重新预填充。
 final class PSAudioRing: @unchecked Sendable {
-    struct Snapshot: Sendable {
+    struct Snapshot: Equatable, Sendable {
         var playedFrames: UInt64 = 0
         var underruns: UInt64 = 0
         var droppedFrames: UInt64 = 0

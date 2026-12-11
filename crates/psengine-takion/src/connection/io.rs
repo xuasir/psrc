@@ -159,7 +159,7 @@ impl TakionConnection {
             None
         };
         if matches!(ty, 1 | 6) {
-            if bytes.len() < 12 || bytes[3] != 0 {
+            if bytes.len() < 12 {
                 return Err(TakionError::InvalidPacket("反馈头"));
             }
             payload = Some(12..bytes.len());
@@ -240,6 +240,9 @@ impl TakionConnection {
             self.emit(TransportEvent::Congestion(c))?;
         }
         if matches!(ty, 1 | 6) {
+            if bytes[3] != feedback_count_field(ty == 6, &opened.bytes[12..])? {
+                return Err(TakionError::InvalidPacket("反馈包头数量与载荷不符"));
+            }
             self.emit(TransportEvent::Feedback(FeedbackPacket {
                 state: ty == 6,
                 sequence: u16::from_be_bytes(bytes[1..3].try_into().unwrap()),

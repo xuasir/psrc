@@ -590,3 +590,78 @@ async fn unreachable_ipv6_candidate_preserves_other_viable_addresses() {
     task.await.unwrap();
     selected.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn ipv6_unmapped_candidates_use_ipv4_zero_mapped_addr() {
+    let config = config();
+    let token = CancellationToken::default();
+    let prepared = PreparedCandidates::prepare(
+        ProbeIdentity::random().unwrap(),
+        vec!["::1".parse().unwrap()],
+        &config,
+        None,
+        end(),
+        &token,
+    )
+    .await
+    .unwrap();
+    for candidate in &prepared.description().candidates {
+        assert_eq!(candidate.mapped, "0.0.0.0:0".parse::<SocketAddr>().unwrap());
+    }
+    prepared.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn prepare_routes_prefers_ipv4_when_ipv4_route_available() {
+    let v4 = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let v6 = UdpSocket::bind("[::1]:0").await.unwrap();
+    let mut cfg = config();
+    cfg.stun.servers = vec![
+        StunServer {
+            host: v4.local_addr().unwrap().ip().to_string(),
+            port: v4.local_addr().unwrap().port(),
+        },
+        StunServer {
+            host: v6.local_addr().unwrap().ip().to_string(),
+            port: v6.local_addr().unwrap().port(),
+        },
+    ];
+    cfg.stun.observation_timeout = Duration::from_millis(80);
+    cfg.stun.server_timeout = Duration::from_millis(60);
+    let prepared = PreparedCandidates::prepare_routes(
+        ProbeIdentity::random().unwrap(),
+        &cfg,
+        None,
+        end(),
+        &CancellationToken::default(),
+    )
+    .await
+    .unwrap();
+    assert!(prepared.local_addresses().all(|addr| addr.is_ipv4()));
+    assert!(prepared
+        .description()
+        .candidates
+        .iter()
+        .all(|c| c.address.is_ipv4()));
+    prepared.close().await.unwrap();
+}
+
+#[test]
+fn remote_error_psn_reason_classifies_signaling_and_holepunch_failures() {
+    assert_eq!(
+        RemoteError::SignalRejected(3).psn_reason(),
+        Some("signal_rejected")
+    );
+    assert_eq!(
+        RemoteError::Timeout("双向候选探测").psn_reason(),
+        Some("holepunch_timeout")
+    );
+    assert_eq!(
+        RemoteError::Invalid("可用主机候选").psn_reason(),
+        Some("protocol_invalid")
+    );
+    assert_eq!(
+        RemoteError::Io(std::io::Error::from(std::io::ErrorKind::PermissionDenied)).psn_reason(),
+        Some("socket_io")
+    );
+}

@@ -47,6 +47,7 @@ enum AppSection: String, CaseIterable, Identifiable, Sendable {
 }
 
 struct AppRootView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Bindable var hostStore: PSRCHostStore
     @Bindable var settingsStore: PSRCSettingsStore
     @Bindable var controllerStore: PSRCControllerStore
@@ -115,11 +116,13 @@ struct AppRootView: View {
             if showsLaunchSplash {
                 LaunchExperienceView {
                     showsLaunchSplash = false
+                    Task { await attemptAutoConnectIfNeeded() }
                 }
                 .zIndex(100)
             }
         }
         .environment(\.psAccountStore, hostStore.accountStore)
+        .environment(\.psInteractionHaptics, settingsStore.general.interactionHaptics)
         .fullScreenCover(item: Binding(get: {
             hostStore.accountStore.browserRequest
         }, set: { value in
@@ -128,6 +131,14 @@ struct AppRootView: View {
             }
         })) { request in
             PSNLoginBrowser(account: hostStore.accountStore, request: request)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            let state = phase == .active ? "active" : phase == .background ? "background" : "inactive"
+            PSTrace.record("ios-app", "scenePhaseChanged", .lifecycle, ["phase": .string(state)], category: .state)
+            if phase != .active { Task { await PSTrace.writer.flush() } }
+        }
+        .onChange(of: selectedSection) { _, section in
+            PSTrace.record("ios-app", "sectionSelected", .frontend, ["section": .string(section.rawValue)], category: .decision)
         }
         .onChange(of: hostStore.accountStore.showsAccount) { _, shows in
             if shows {
@@ -153,23 +164,31 @@ struct AppRootView: View {
         }
         .task {
             await hostStore.loadInitialIfNeeded()
-            guard !hasAttemptedAutoConnect,
-                  !streamStore.isPresentingSession,
-                  hostStore.accountStore.browserRequest == nil,
-                  hostStore.supportsStreaming,
-                  var target = hostStore.autoConnectCandidate else { return }
-            hasAttemptedAutoConnect = true
-            hostStore.selectedHostID = target.id
-            target.loginPin = hostStore.consoleLoginPin(for: target.id)
-            await streamStore.startSession(
-                for: target,
-                videoConfig: settingsStore.videoConfig(for: target.videoTarget),
-                audioConfig: settingsStore.activeProfile.audioNetwork,
-                preferredTouchMode: controllerStore.preferences.touchOverlayMode,
-                accountStore: hostStore.accountStore,
-                connectionRoute: .automatic
-            )
+            await attemptAutoConnectIfNeeded()
         }
+    }
+
+    private func attemptAutoConnectIfNeeded() async {
+        guard !showsLaunchSplash,
+              !hasAttemptedAutoConnect,
+              !streamStore.isPresentingSession,
+              hostStore.accountStore.browserRequest == nil,
+              hostStore.supportsStreaming,
+              var target = hostStore.autoConnectCandidate else { return }
+        hasAttemptedAutoConnect = true
+        hostStore.selectedHostID = target.id
+        target.loginPin = hostStore.consoleLoginPin(for: target.id)
+        let psnAvailable = hostStore.accountStore.hasIdentity
+        let profile = target.videoTarget(for: .automatic, psnAvailable: psnAvailable)
+        await streamStore.startSession(
+            for: target,
+            videoConfig: settingsStore.videoConfig(for: profile),
+            audioConfig: settingsStore.activeProfile.audioNetwork,
+            preferredTouchMode: controllerStore.preferences.touchOverlayMode,
+            accountStore: hostStore.accountStore,
+            connectionRoute: .automatic,
+            videoTarget: profile
+        )
     }
 }
 

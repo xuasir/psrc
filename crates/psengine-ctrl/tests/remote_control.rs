@@ -35,7 +35,9 @@ impl Peer {
         let socket = udp.finish();
         let mut udp = udp::Peer::handshake(socket, 200, false);
         assert_eq!(udp.socket.peer_addr().unwrap(), original);
-        let header = udp.header();
+        // 小于本回环 MTU 的 ctrl 请求只用 HTTP 响应证明送达。
+        let header = String::from_utf8(udp.data_without_ack()).unwrap();
+        assert!(header.ends_with("\r\n\r\n"));
         assert!(header.contains(&format!("Host: {}\r\n", udp.socket.local_addr().unwrap())));
         let cipher = support::cipher(profile, nonce);
         let auth = header
@@ -94,7 +96,55 @@ impl Peer {
     }
 }
 #[test]
-fn remote_all_profiles_reuse_ctrl_worker_and_keep_pin_counters_and_actual_switch_ack() {
+fn control_http_response_retires_request_and_short_segment_preserves_next_heartbeat() {
+    let (socket, host) = udp::sockets();
+    let port = host.local_addr().unwrap().port();
+    let mut config = udp::config();
+    config.resend = Duration::from_millis(50);
+    config.retries = 1;
+    let peer = std::thread::spawn(move || {
+        let mut peer = Peer::handshake(host, Profile::Ps5V1, [17; 16]);
+        let mut response = peer.response();
+        response.extend(peer.frame(4, &[]));
+        peer.udp.write(&response);
+        // 等待 PIN 的时间跨过 GET 的整个重传预算，期间没有任何投递 ACK。
+        std::thread::sleep(Duration::from_millis(150));
+        let mut body = peer.udp.local.to_be_bytes().to_vec();
+        body.extend(peer.udp.remote.to_be_bytes());
+        body.extend([0, 0]);
+        body.extend(peer.frame(0xfe, &[]));
+        peer.udp.local = peer.udp.local.wrapping_add(1);
+        // 首段 0x2430 缺少 ACK 边界，次段带完整控制心跳。
+        let mut datagram = vec![0xc0, 10, 0x24, 0x4f, 0x24, 0x4f, 0x24, 0x30, 0, 0];
+        datagram.extend(
+            psengine_remote::rudp::wire::encode(&[Packet::new(Kind::Other(0x262f), body)]).unwrap(),
+        );
+        peer.udp.socket.send(&datagram).unwrap();
+        assert_eq!(peer.read(), (0x1fe, vec![]));
+    });
+    let mut engine = LanControlSessionEngine::with_remote_socket(
+        socket,
+        support::config(Duration::from_secs(2)),
+        config,
+    )
+    .unwrap();
+    engine
+        .execute(ControlSessionCommand::Start(support::request(
+            Profile::Ps5V1,
+            port,
+        )))
+        .unwrap();
+    support::wait_for(&mut engine, |event| {
+        matches!(
+            event,
+            ControlSessionExecutionResult::AwaitingLoginPin { .. }
+        )
+    });
+    peer.join().unwrap();
+    engine.execute(ControlSessionCommand::Disconnect).unwrap();
+}
+#[test]
+fn remote_profiles_require_control_switch_and_keep_exchanging_heartbeats() {
     for profile in [
         Profile::Ps4V8,
         Profile::Ps4V9,
@@ -108,6 +158,7 @@ fn remote_all_profiles_reuse_ctrl_worker_and_keep_pin_counters_and_actual_switch
         let peer = std::thread::spawn(move || {
             let mut peer = Peer::handshake(peer_socket, profile, [17; 16]);
             let mut bytes = peer.response();
+            bytes.extend(peer.frame(0x34, b"early"));
             bytes.extend(peer.frame(0x33, b"JABCDEFGHIJKLMNOPQRSTUVWX"));
             bytes.extend(peer.frame(4, &[]));
             peer.udp.write(&bytes);
@@ -136,22 +187,41 @@ fn remote_all_profiles_reuse_ctrl_worker_and_keep_pin_counters_and_actual_switch
             assert_eq!(kind, 0x23);
             assert_eq!(payload.len(), 65536);
             assert!(payload[36..].iter().all(|b| *b == b'a'));
-            let switch = peer.udp.data();
+            let switch = peer.udp.data_without_ack();
             assert_eq!(switch.len(), 24);
             assert_eq!(&switch[..8], &[0, 0, 0, 16, 0, 13, 0, 0]);
+            // 只交付 0x0034，扩展前缀中的两个字节不能退休切换请求。
             let mut body = peer.udp.local.to_be_bytes().to_vec();
-            body.extend(peer.udp.remote.to_be_bytes());
-            udp::send(&peer.udp.socket, &[Packet::new(Kind::SwitchAck, body)]);
+            body.extend([0xab, 0xcd]);
+            body.extend(peer.frame(0x34, b"switch"));
+            peer.udp.local = peer.udp.local.wrapping_add(1);
+            udp::send(&peer.udp.socket, &[Packet::new(Kind::Other(0x482f), body)]);
+            peer.udp.wait_ack(peer.udp.local);
+            let duplicate = peer.frame(0x34, b"duplicate");
+            peer.udp.write(&duplicate);
             released.recv_timeout(Duration::from_secs(2)).unwrap();
+            if profile == Profile::Ps5V1 {
+                peer.udp
+                    .socket
+                    .set_read_timeout(Some(Duration::from_secs(6)))
+                    .unwrap();
+                // 不再下发心跳请求，等客户端按时补发。只用 0x242e 回应保活。
+                assert_eq!(peer.udp.data_without_ack(), [0, 0, 0, 0, 1, 0xfe, 0, 0]);
+                let mut ack = peer.udp.local.to_be_bytes().to_vec();
+                ack.extend(peer.udp.remote.to_be_bytes());
+                udp::send(&peer.udp.socket, &[Packet::new(Kind::SwitchAck, ack)]);
+                std::thread::sleep(Duration::from_millis(1100));
+                let request = peer.frame(0xfe, &[]);
+                peer.udp.write(&request);
+                assert_eq!(peer.read(), (0x1fe, vec![]));
+            }
             peer.udp.finish();
             finished.send(()).unwrap();
         });
-        let mut engine = LanControlSessionEngine::with_remote_socket(
-            socket,
-            support::config(Duration::from_secs(2)),
-            udp::config(),
-        )
-        .unwrap();
+        let mut network = support::config(Duration::from_secs(2));
+        network.idle_timeout = Duration::from_millis(5500);
+        let mut engine =
+            LanControlSessionEngine::with_remote_socket(socket, network, udp::config()).unwrap();
         engine
             .execute(ControlSessionCommand::Start(support::request(
                 profile, port,
@@ -185,7 +255,7 @@ fn remote_all_profiles_reuse_ctrl_worker_and_keep_pin_counters_and_actual_switch
             matches!(e, ControlSessionExecutionResult::ControlReady { .. })
         });
         assert!(
-            matches!(ready,ControlSessionExecutionResult::ControlReady { context, .. } if context.session_nonce == Some([17;16]) && context.peer_address.unwrap().port() == port)
+            matches!(ready,ControlSessionExecutionResult::ControlReady { context, .. } if !context.stream_switch_acknowledged && context.session_nonce == Some([17;16]) && context.peer_address.unwrap().port() == port)
         );
         support::wait_for(&mut engine, |e| {
             matches!(
@@ -216,7 +286,8 @@ fn remote_all_profiles_reuse_ctrl_worker_and_keep_pin_counters_and_actual_switch
             |e| matches!(e,ControlSessionExecutionResult::ProtocolEvent { event: ControlEvent::StreamSwitchAcknowledged, context, .. } if context.stream_switch_acknowledged),
         );
         release.send(()).unwrap();
-        done.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(engine.request_remote_switch().is_err());
+        done.recv_timeout(Duration::from_secs(8)).unwrap();
         support::wait_for(&mut engine, |e| {
             matches!(e, ControlSessionExecutionResult::Interrupted { .. })
         });
